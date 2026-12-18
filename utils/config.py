@@ -87,3 +87,37 @@ ROLLING_VOLATILITY_WINDOW: int = 21
 # Below this many calendar days, an annualised return (CAGR) is mostly
 # extrapolation noise, so the summary flags it.
 MIN_DAYS_FOR_ANNUALISED: int = 180
+
+# --------------------------------------------------------------------------- #
+# Technical indicators (Phase 3)
+# --------------------------------------------------------------------------- #
+# Price column for indicators. Yahoo's "Close" is already adjusted for splits
+# and bonus issues (it is NOT adjusted for dividends). That matches what chart
+# platforms such as TradingView show by default, so indicator lines will sit
+# on top of the raw candlesticks in Phase 5 without a gap.
+INDICATOR_PRICE_COLUMN: str = "Close"
+
+# Simple moving averages shown in the snapshot: short, medium and long term.
+SMA_WINDOWS: tuple[int, ...] = (20, 50, 200)
+EMA_WINDOW: int = 20
+
+# Relative Strength Index (J. Welles Wilder, 1978).
+RSI_PERIOD: int = 14
+RSI_OVERBOUGHT: float = 70.0
+RSI_OVERSOLD: float = 30.0
+
+# MACD (Gerald Appel): fast EMA, slow EMA, signal-line EMA.
+MACD_FAST: int = 12
+MACD_SLOW: int = 26
+MACD_SIGNAL: int = 9
+
+# Bollinger Bands (John Bollinger): SMA window and band width in std devs.
+BOLLINGER_WINDOW: int = 20
+BOLLINGER_NUM_STD: float = 2.0
+
+# Average True Range (Wilder): average size of a bar's full range.
+ATR_PERIOD: int = 14
+
+# Moving averages used for golden cross / death cross detection.
+CROSS_FAST_SMA: int = 50
+CROSS_SLOW_SMA: int = 200

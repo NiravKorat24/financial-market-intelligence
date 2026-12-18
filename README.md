@@ -13,8 +13,8 @@ and rule-based trend summaries, presented in a Streamlit dashboard.
 |---|---|---|
 | 1 | Foundation: environment, structure, data collection | ✅ Done |
 | 2 | Returns, volatility, drawdown | ✅ Done |
-| 3 | Technical indicators | ⏳ Next |
-| 4 | Comparison, correlation, trend analysis | — |
+| 3 | Technical indicators | ✅ Done |
+| 4 | Comparison, correlation, trend analysis | ⏳ Next |
 | 5 | Streamlit dashboard | — |
 | 6 | Testing, docs, deployment | — |
 
@@ -56,19 +56,24 @@ financial-market-intelligence/
 ├── analysis/                  # Financial calculations
 │   ├── returns.py             #   Simple/log/cumulative returns, CAGR      (Phase 2)
 │   ├── risk.py                #   Volatility, drawdown, Sharpe ratio       (Phase 2)
-│   └── performance.py         #   summarize(): all metrics for one stock   (Phase 2)
+│   ├── performance.py         #   summarize(): all metrics for one stock   (Phase 2)
+│   ├── indicators.py          #   SMA, EMA, RSI, MACD, Bollinger, ATR      (Phase 3)
+│   └── technical.py           #   add_indicators(), technical_snapshot()   (Phase 3)
 ├── visualization/             # Plotly chart builders            (Phase 5)
 ├── utils/
 │   ├── config.py              # All settings in one place
 │   └── helpers.py             # Ticker normalisation, small helpers
 ├── scripts/
 │   ├── fetch_sample.py        # Manual check: download and describe a ticker
-│   └── analyze_stock.py       # Manual check: performance summary for a ticker
+│   ├── analyze_stock.py       # Manual check: performance summary for a ticker
+│   └── show_indicators.py     # Manual check: technical indicators for a ticker
 ├── tests/
 │   ├── test_data_layer.py     # Unit tests (offline) + live tests (network)
-│   └── test_analysis.py       # Phase 2 analytics tests (offline)
+│   ├── test_analysis.py       # Phase 2 analytics tests (offline)
+│   └── test_indicators.py     # Phase 3 indicator tests
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
+├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
 ├── requirements.txt
 ├── pytest.ini / ruff.toml     # Test and lint settings
 └── .gitignore
@@ -99,6 +104,22 @@ print(summarize(get_price_history("RELIANCE", "1y", "1d")).to_frame())
 Metrics: total return, CAGR, annualised volatility, Sharpe ratio (risk-free 5.5%,
 set in `utils/config.py`), max drawdown with peak/trough/recovery dates, best and
 worst day, share of positive days. All use `Adj Close`.
+
+## Technical indicators
+
+```python
+from data.market_data import get_price_history
+from analysis.technical import add_indicators, technical_snapshot
+
+h = get_price_history("RELIANCE", "1y", "1d")
+print(technical_snapshot(h).to_frame())   # where each indicator stands today
+table = add_indicators(h.data)            # one row per bar, ready to chart
+```
+
+Indicators: SMA 20/50/200, EMA 20, RSI 14, MACD (12, 26, 9), Bollinger Bands
+(20, 2), ATR 14, plus golden/death cross and MACD cross detection. They use
+`Close`, which Yahoo already adjusts for splits and bonuses, so lines match the
+candlestick chart. Settings live in `utils/config.py`.
 
 ## Data notes
 
