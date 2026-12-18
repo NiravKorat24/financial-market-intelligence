@@ -14,8 +14,8 @@ and rule-based trend summaries, presented in a Streamlit dashboard.
 | 1 | Foundation: environment, structure, data collection | ✅ Done |
 | 2 | Returns, volatility, drawdown | ✅ Done |
 | 3 | Technical indicators | ✅ Done |
-| 4 | Comparison, correlation, trend analysis | ⏳ Next |
-| 5 | Streamlit dashboard | — |
+| 4 | Comparison, correlation, trend analysis | ✅ Done |
+| 5 | Streamlit dashboard | ⏳ Next |
 | 6 | Testing, docs, deployment | — |
 
 ## Quick start
@@ -58,7 +58,10 @@ financial-market-intelligence/
 │   ├── risk.py                #   Volatility, drawdown, Sharpe ratio       (Phase 2)
 │   ├── performance.py         #   summarize(): all metrics for one stock   (Phase 2)
 │   ├── indicators.py          #   SMA, EMA, RSI, MACD, Bollinger, ATR      (Phase 3)
-│   └── technical.py           #   add_indicators(), technical_snapshot()   (Phase 3)
+│   ├── technical.py           #   add_indicators(), technical_snapshot()   (Phase 3)
+│   ├── comparison.py          #   Align, normalise, compare stocks         (Phase 4)
+│   ├── correlation.py         #   Correlation matrix, rolling corr, beta   (Phase 4)
+│   └── trend.py               #   trend_summary(): rule-based trend label  (Phase 4)
 ├── visualization/             # Plotly chart builders            (Phase 5)
 ├── utils/
 │   ├── config.py              # All settings in one place
@@ -66,14 +69,17 @@ financial-market-intelligence/
 ├── scripts/
 │   ├── fetch_sample.py        # Manual check: download and describe a ticker
 │   ├── analyze_stock.py       # Manual check: performance summary for a ticker
-│   └── show_indicators.py     # Manual check: technical indicators for a ticker
+│   ├── show_indicators.py     # Manual check: technical indicators for a ticker
+│   └── compare_stocks.py      # Manual check: compare tickers vs NIFTY 50
 ├── tests/
 │   ├── test_data_layer.py     # Unit tests (offline) + live tests (network)
 │   ├── test_analysis.py       # Phase 2 analytics tests (offline)
-│   └── test_indicators.py     # Phase 3 indicator tests
+│   ├── test_indicators.py     # Phase 3 indicator tests
+│   └── test_comparison.py     # Phase 4 comparison/correlation/trend tests
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
+├── docs/PHASE_4_GUIDE.md      # Comparison, correlation, trend summaries explained
 ├── requirements.txt
 ├── pytest.ini / ruff.toml     # Test and lint settings
 └── .gitignore
@@ -120,6 +126,26 @@ Indicators: SMA 20/50/200, EMA 20, RSI 14, MACD (12, 26, 9), Bollinger Bands
 (20, 2), ATR 14, plus golden/death cross and MACD cross detection. They use
 `Close`, which Yahoo already adjusts for splits and bonuses, so lines match the
 candlestick chart. Settings live in `utils/config.py`.
+
+## Comparing stocks
+
+```python
+from data.market_data import MarketDataService
+from analysis.comparison import align_prices, compare_performance, format_comparison
+from analysis.correlation import correlation_matrix, returns_table
+from analysis.trend import trend_summary
+
+found, errors = MarketDataService().get_multiple(["RELIANCE", "TCS", "^NSEI"], "1y", "1d")
+prices = align_prices(found)                    # shared dates only, Adj Close
+print(format_comparison(compare_performance(prices, "1d", benchmark="^NSEI")))
+print(correlation_matrix(returns_table(prices)).round(2))   # returns, never prices
+print(trend_summary(found["TCS.NS"]).narrative())
+```
+
+Comparison covers the same dates for every stock, adds beta and the gap to
+NIFTY 50 in percentage points. The trend summary is a transparent vote of six
+indicator signals (score −1 to +1, label from "Strong downtrend" to "Strong
+uptrend"); every vote keeps its reason. Or run `python -m scripts.compare_stocks`.
 
 ## Data notes
 
