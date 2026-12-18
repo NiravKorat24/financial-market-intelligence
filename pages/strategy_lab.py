@@ -19,11 +19,15 @@ from analysis.backtest import (
 from analysis.strategies import BUY_AND_HOLD, STRATEGIES, Strategy, build_signals
 from dashboard.data import load_history
 from dashboard.ui import (
+    badge,
+    card,
     current_theme,
     data_notes,
     display_name,
     download_button,
     load_or_stop,
+    page_header,
+    section,
     settings,
     show_chart,
     ticker_picker,
@@ -41,9 +45,10 @@ NO_COSTS = "No costs (to see what costs do)"
 period, interval, _ = settings()      # a forming bar is never traded on, so live bar is ignored
 theme = current_theme()
 
-st.title("Strategy lab")
-st.caption("Test a trading rule on past prices with a simulated ₹ account. "
-           "No real orders are placed. Past results do not predict future ones.")
+page_header("Strategy lab",
+            "Test a trading rule on past prices with a simulated ₹ account. "
+            "No real orders are placed. Past results do not predict future ones.",
+            eyebrow="Backtesting")
 
 
 # --------------------------------------------------------------------------- #
@@ -62,14 +67,15 @@ def parameter_inputs(strategy: Strategy) -> dict[str, float]:
     return values
 
 
-top = st.columns([1, 2])
-with top[0]:
-    ticker = ticker_picker(key="lab_ticker")
-with top[1]:
-    names = {s.name: s for s in STRATEGIES.values()}
-    strategy = names[st.selectbox("Strategy", list(names), key="lab_strategy")]
-st.info(strategy.idea, icon=":material/lightbulb:")
-params = parameter_inputs(strategy)
+with card("setup"):
+    top = st.columns([1, 2])
+    with top[0]:
+        ticker = ticker_picker(key="lab_ticker")
+    with top[1]:
+        names = {s.name: s for s in STRATEGIES.values()}
+        strategy = names[st.selectbox("Strategy", list(names), key="lab_strategy")]
+    st.info(strategy.idea, icon=":material/lightbulb:")
+    params = parameter_inputs(strategy)
 
 with st.expander("Account and costs", expanded=False, icon=":material/account_balance:"):
     acc = st.columns(3)
@@ -128,7 +134,8 @@ m, h = backtest_metrics(result), backtest_metrics(hold)
 # --------------------------------------------------------------------------- #
 # Results
 # --------------------------------------------------------------------------- #
-st.subheader(f"{strategy.name} on {label}")
+section(f"{strategy.name} on {label}",
+        "The simulated account against simply buying on day one and holding.")
 cols = st.columns(5)
 cols[0].metric("Strategy return", f"{m['total_return']:+.2%}",
                f"{(m['total_return'] - h['total_return']) * 100:+.1f} pts vs hold",
@@ -152,6 +159,7 @@ else:
     safer = m["max_drawdown"] > h["max_drawdown"]
     verdict = ("beat" if beat else "trailed") + " buy-and-hold"
     risk = "with a smaller worst fall" if safer else "with a deeper worst fall"
+    badge(verdict[0].upper() + verdict[1:], "up" if beat else "down")
     st.markdown(f"Over this period the strategy **{verdict}** {risk}, and was invested "
                 f"{m['exposure']:.0%} of the time. One stock and one period prove little: "
                 "check other stocks and periods before trusting a rule.")
@@ -165,6 +173,8 @@ if needed > warm_bars:
     st.caption(f"Only {warm_bars} bars of history before the test start, but the rule needs "
                f"about {needed}: it can't trade until it has warmed up.")
 
+section("How the account grew", "Account value, each buy and sell on the price chart, "
+        "and how far each approach fell from its peak.")
 show_chart(equity_chart({"Strategy": result.equity["Equity"],
                          "Buy & hold": hold.equity["Equity"]}, capital, theme, interval))
 
@@ -174,7 +184,7 @@ show_chart(trades_chart(visible, result.trades, indicators, label, theme, interv
 show_chart(drawdown_comparison_chart({"Strategy": result.equity["Drawdown"],
                                       "Buy & hold": hold.equity["Drawdown"]}, theme, interval))
 
-st.subheader("Strategy vs buy & hold")
+section("Strategy vs buy & hold")
 left, right = st.columns([3, 2])
 with left:
     table = comparison_table({"Strategy": m, "Buy & hold": h})
@@ -186,15 +196,16 @@ with right:
         st.metric("Return with no costs or slippage", f"{free['total_return']:+.2%}",
                   f"costs took {gap:.1f} pts", delta_color="off", delta_arrow="off",
                   border=True)
-    st.markdown(
-        "**Reading the table**\n"
-        "- *Win rate* alone means little: a rule can win 30% of trades and still "
-        "profit if winners are much bigger than losers.\n"
-        "- *Profit factor* = money won / money lost. Above 1 is profitable.\n"
-        "- *Time in market* is how long your money was at risk. Less time invested "
-        "can explain a smaller drawdown.")
+    with card("reading"):
+        st.markdown(
+            "**Reading the table**\n"
+            "- *Win rate* alone means little: a rule can win 30% of trades and still "
+            "profit if winners are much bigger than losers.\n"
+            "- *Profit factor* = money won / money lost. Above 1 is profitable.\n"
+            "- *Time in market* is how long your money was at risk. Less time invested "
+            "can explain a smaller drawdown.")
 
-st.subheader("Trade log")
+section("Trade log", "Every simulated buy and sell, with the costs it paid.")
 if len(result.trades):
     log = trades_for_display(result.trades)
     st.dataframe(log, width="stretch", hide_index=True)
