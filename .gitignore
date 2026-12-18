@@ -10,6 +10,9 @@ venv/
 # Local market-data cache (re-downloadable, never commit)
 .cache/
 
+# Your own data: saved screens, portfolio database (never commit)
+user_data/
+
 # Secrets and local config
 .env
 .streamlit/secrets.toml

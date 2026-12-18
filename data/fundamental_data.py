@@ -312,6 +312,19 @@ class FundamentalDataService:
         self.use_cache = use_cache and not self.provider.synthetic
         self.ttl_seconds = ttl_seconds
 
+    def get_cached(self, symbol: str) -> CompanyFundamentals | None:
+        """Fundamentals from the disk cache only (no network), or None."""
+        if not self.use_cache:
+            return None
+        hit = self.cache.get(symbol, self.ttl_seconds)
+        if hit is None:
+            return None
+        info, statements, written = hit
+        return CompanyFundamentals(
+            symbol, info, statements, self.provider.name,
+            pd.Timestamp(written, unit="s", tz="UTC").tz_convert(MARKET_TIMEZONE)
+            .floor("us").to_pydatetime(), from_cache=True)
+
     def get(self, symbol: str, force_refresh: bool = False) -> CompanyFundamentals:
         """Fundamentals for one company. Raises a MarketDataError subclass on failure."""
         try:
@@ -322,14 +335,10 @@ class FundamentalDataService:
             raise DataUnavailableError(f"'{symbol}' is an index; indices have no financial "
                                        "statements.")
 
-        if self.use_cache and not force_refresh:
-            hit = self.cache.get(symbol, self.ttl_seconds)
-            if hit is not None:
-                info, statements, written = hit
-                return CompanyFundamentals(
-                    symbol, info, statements, self.provider.name,
-                    pd.Timestamp(written, unit="s", tz="UTC").tz_convert(MARKET_TIMEZONE)
-                    .floor("us").to_pydatetime(), from_cache=True)
+        if not force_refresh:
+            cached = self.get_cached(symbol)
+            if cached is not None:
+                return cached
 
         info, statements = self.provider.fetch(symbol)
         if self.use_cache:

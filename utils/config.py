@@ -359,3 +359,47 @@ MARKET_INDICES: dict[str, str] = {
 
 # Most rows a stock-finder search shows at once.
 STOCK_SEARCH_LIMIT: int = 50
+
+# --------------------------------------------------------------------------- #
+# Market snapshot and stock screener (Stage 3)
+# --------------------------------------------------------------------------- #
+# Quotes for every NSE stock (price, change, market cap, P/E, P/B, ...) come
+# from Yahoo's screener in about 30 small requests and are kept this long.
+SNAPSHOT_CACHE_DIR: Path = PROJECT_ROOT / ".cache" / "snapshot"
+SNAPSHOT_TTL_SECONDS: int = 30 * 60
+
+# Yahoo's sector names. One screener query per sector tells us each stock's
+# sector (the plain quote rows do not include it).
+YAHOO_SECTORS: tuple[str, ...] = (
+    "Basic Materials", "Communication Services", "Consumer Cyclical",
+    "Consumer Defensive", "Energy", "Financial Services", "Healthcare",
+    "Industrials", "Real Estate", "Technology", "Utilities",
+)
+
+# Technical filters need a year of daily prices per stock, downloaded in a
+# batch. These are the universe sizes offered (largest NSE stocks by market
+# value). 250 takes about 30 seconds the first time, then comes from cache.
+SCREENER_UNIVERSES: tuple[int, ...] = (100, 250, 500)
+SCREENER_DEFAULT_UNIVERSE: int = 250
+
+# Market-cap bands. SEBI's rule (circular SEBI/HO/IMD/DF3/CIR/P/2017/114,
+# used by AMFI's half-yearly list): large cap = companies ranked 1-100 by
+# full market capitalisation, mid cap = 101-250, small cap = 251 and below.
+# AMFI ranks on the six-month average market cap across exchanges; we rank on
+# Yahoo's current market cap, so a stock near a boundary can land on the
+# other side. The app says so wherever the bands are shown.
+MARKET_CAP_BAND_RANKS: dict[str, tuple[int, int | None]] = {
+    "Large cap": (1, 100),
+    "Mid cap": (101, 250),
+    "Small cap": (251, None),
+}
+MARKET_CAP_BAND_SOURCE: str = (
+    "SEBI categorisation (circular dated 6 Oct 2017): large = top 100 by market "
+    "cap, mid = 101-250, small = 251+. Ranked here on Yahoo's current market cap, "
+    "not AMFI's six-month average, so stocks near a boundary may differ from "
+    "AMFI's list."
+)
+
+# Your own files (saved screens; later the portfolio). Never committed to git.
+USER_DATA_DIR: Path = PROJECT_ROOT / "user_data"
+SAVED_SCREENS_PATH: Path = USER_DATA_DIR / "saved_screens.json"

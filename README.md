@@ -46,7 +46,7 @@ financial-market-intelligence/
 │   ├── stock_analysis.py      #   Candlesticks, indicators, trend reading
 │   ├── risk_returns.py        #   Drawdown, volatility, return distribution
 │   ├── compare.py             #   Growth of 100, correlation, beta
-│   ├── find_stocks.py         #   Search every NSE/BSE stock and open one
+│   ├── find_stocks.py         #   Stock screener + search every NSE/BSE stock
 │   └── strategy_lab.py        #   Backtest a trading rule vs buy and hold (Strategy lab)
 ├── dashboard/                 # Streamlit glue: cached loaders, sidebar, errors (Phase 5)
 │   ├── data.py                #   Cached data loaders
@@ -57,6 +57,7 @@ financial-market-intelligence/
 │   ├── providers.py           #   Data sources (YFinanceProvider; add more later)
 │   ├── sample_provider.py     #   Made-up prices for offline tests/demos     (Phase 6)
 │   ├── stock_list.py          #   Every NSE + BSE-only stock: load, refresh, search
+│   ├── market_snapshot.py     #   Quotes for every NSE stock + batch price panel (Stage 3)
 │   ├── stock_list.csv         #   The list itself (5,808 stocks, from Yahoo)
 │   ├── data_cleaning.py       #   Cleaning + validation of OHLCV data
 │   ├── cache.py               #   On-disk Parquet cache
@@ -70,6 +71,7 @@ financial-market-intelligence/
 │   ├── comparison.py          #   Align, normalise, compare stocks         (Phase 4)
 │   ├── correlation.py         #   Correlation matrix, rolling corr, beta   (Phase 4)
 │   ├── trend.py               #   trend_summary(): rule-based trend label  (Phase 4)
+│   ├── screener.py            #   Filters: pass / fail / unknown, presets  (Stage 3)
 │   ├── strategies.py          #   Trading rules -> 1/0 positions           (Strategy lab)
 │   └── backtest.py            #   Backtest engine, NSE costs, metrics      (Strategy lab)
 ├── visualization/             # Plotly charts, no Streamlit inside           (Phase 5)
@@ -97,7 +99,8 @@ financial-market-intelligence/
 │   ├── test_design.py         # Theme colours in sync, CSS rules, badges
 │   ├── test_sample_provider.py   # Phase 6 sample-data provider
 │   ├── test_providers_and_cache.py # Phase 6 Yahoo retries/errors, disk cache
-│   └── test_stock_list.py     # Stock list: build, save/load, search
+│   ├── test_stock_list.py     # Stock list: build, save/load, search
+│   └── test_screener.py       # Stage 3 snapshot, filters, bands, saved screens
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
@@ -189,8 +192,9 @@ SMA / Bollinger overlays and volume, RSI, MACD panels, trend reading, data
 download), **Risk and returns** (metrics, drawdown, rolling volatility, return
 distribution) and **Compare stocks** (growth of 100, ahead/behind NIFTY,
 performance table with beta, correlation heatmap, rolling correlation),
-**Find stocks** (search all 3,611 NSE stocks and 2,197 BSE-only stocks by name
-or symbol) and **Strategy lab** (backtest a trading rule against buy and hold).
+**Stock screener** (filter the largest NSE companies by valuation,
+profitability, debt, growth and trend; search all 3,611 NSE stocks and 2,197
+BSE-only stocks by name or symbol) and **Strategy lab** (backtest a trading rule against buy and hold).
 Every stock picker offers the full list too: type part of a company name, e.g.
 "tata pow". See [docs/STOCK_LIST_GUIDE.md](docs/STOCK_LIST_GUIDE.md). The
 sidebar sets period, daily/weekly bars and whether to show today's live bar.
@@ -284,6 +288,25 @@ from analysis.fundamentals import analyze
 
 report = analyze(FundamentalDataService().get("TCS"))
 print(report.table())
+```
+
+## Stock screener
+
+The Stock screener page filters the top 100, 250 or 500 NSE companies by
+market-cap band, sector, P/E, P/B, dividend yield, ROE, margins, debt, growth,
+moving averages, RSI, MACD, Bollinger position and price change. Every stock
+gets pass, fail or **unknown** for every filter, so missing data never hides a
+company. Presets, saved screens (in git-ignored `user_data/`) and CSV export
+included. See [docs/STAGE_3_GUIDE.md](docs/STAGE_3_GUIDE.md).
+
+```python
+from analysis.screener import PRESETS, build_screen_data, run_screen, universe
+from data.market_snapshot import fetch_price_panel, fetch_quote_snapshot
+
+snap = fetch_quote_snapshot()
+symbols = universe(snap.table, 250)
+data = build_screen_data(snap, symbols, fetch_price_panel(symbols))
+print(run_screen(data, PRESETS["Momentum"].filters).counts)
 ```
 
 ## Strategy lab (backtesting)
