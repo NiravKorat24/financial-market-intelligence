@@ -12,8 +12,8 @@ and rule-based trend summaries, presented in a Streamlit dashboard.
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Foundation: environment, structure, data collection | ✅ Done |
-| 2 | Returns, volatility, drawdown | ⏳ Next |
-| 3 | Technical indicators | — |
+| 2 | Returns, volatility, drawdown | ✅ Done |
+| 3 | Technical indicators | ⏳ Next |
 | 4 | Comparison, correlation, trend analysis | — |
 | 5 | Streamlit dashboard | — |
 | 6 | Testing, docs, deployment | — |
@@ -53,16 +53,22 @@ financial-market-intelligence/
 │   ├── data_cleaning.py       #   Cleaning + validation of OHLCV data
 │   ├── cache.py               #   On-disk Parquet cache
 │   └── exceptions.py          #   Data-layer error types
-├── analysis/                  # Financial calculations           (Phases 2-4)
+├── analysis/                  # Financial calculations
+│   ├── returns.py             #   Simple/log/cumulative returns, CAGR      (Phase 2)
+│   ├── risk.py                #   Volatility, drawdown, Sharpe ratio       (Phase 2)
+│   └── performance.py         #   summarize(): all metrics for one stock   (Phase 2)
 ├── visualization/             # Plotly chart builders            (Phase 5)
 ├── utils/
 │   ├── config.py              # All settings in one place
 │   └── helpers.py             # Ticker normalisation, small helpers
 ├── scripts/
-│   └── fetch_sample.py        # Manual check: download and describe a ticker
+│   ├── fetch_sample.py        # Manual check: download and describe a ticker
+│   └── analyze_stock.py       # Manual check: performance summary for a ticker
 ├── tests/
-│   └── test_data_layer.py     # Unit tests (offline) + live tests (network)
+│   ├── test_data_layer.py     # Unit tests (offline) + live tests (network)
+│   └── test_analysis.py       # Phase 2 analytics tests (offline)
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
+├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── requirements.txt
 ├── pytest.ini / ruff.toml     # Test and lint settings
 └── .gitignore
@@ -80,6 +86,19 @@ print(result.start, result.end, result.from_cache, result.cleaning.notes)
 
 Supported periods: `1mo 3mo 6mo 1y 2y 5y`. Intervals: `1d` (daily), `1wk` (weekly).
 Plain NSE symbols get `.NS` added automatically; indices such as `^NSEI` are left as-is.
+
+## Analysing a stock
+
+```python
+from data.market_data import get_price_history
+from analysis.performance import summarize
+
+print(summarize(get_price_history("RELIANCE", "1y", "1d")).to_frame())
+```
+
+Metrics: total return, CAGR, annualised volatility, Sharpe ratio (risk-free 5.5%,
+set in `utils/config.py`), max drawdown with peak/trough/recovery dates, best and
+worst day, share of positive days. All use `Adj Close`.
 
 ## Data notes
 
