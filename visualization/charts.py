@@ -1,0 +1,383 @@
+"""
+Plotly chart builders for the dashboard.
+
+Every function takes plain pandas data (the output of the analysis modules)
+plus a Theme, and returns a `plotly.graph_objects.Figure`. Nothing here knows
+about Streamlit or Yahoo, so the charts can be tested, saved to HTML
+(`fig.write_html("chart.html")`) or used in a notebook.
+
+Design choices, applied to every chart:
+
+- **One y-axis per panel.** Price, volume, RSI and MACD have very different
+  scales, so they get separate stacked panels that share the date axis. Two
+  y-scales on one panel (a "dual axis") would let the chart invent a
+  relationship that isn't in the data.
+- **No weekend gaps.** Daily charts skip dates the market was closed, so
+  candles sit next to each other like on a trading platform.
+- **Quiet chrome.** Thin lines, hairline grid, transparent background (the
+  dashboard's own background shows through in light and dark mode).
+- **Hover for details.** Exact values live in the tooltip, not printed on every
+  point.
+"""
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+from utils.config import (
+    BOLLINGER_NUM_STD,
+    BOLLINGER_WINDOW,
+    MACD_FAST,
+    MACD_SIGNAL,
+    MACD_SLOW,
+    NORMALIZE_BASE,
+    RSI_OVERBOUGHT,
+    RSI_OVERSOLD,
+    RSI_PERIOD,
+    SMA_WINDOWS,
+)
+from visualization.theme import LIGHT, Theme
+
+PANELS = ("volume", "rsi", "macd")
+_PANEL_TITLES = {
+    "volume": "Volume",
+    "rsi": f"RSI {RSI_PERIOD}",
+    "macd": f"MACD ({MACD_FAST}, {MACD_SLOW}, {MACD_SIGNAL})",
+}
+_LINE = 1.8          # px, standard line width
+_THIN = 1.0          # px, reference lines and band edges
+
+
+# --------------------------------------------------------------------------- #
+# Shared helpers
+# --------------------------------------------------------------------------- #
+def trading_day_gaps(index: pd.DatetimeIndex) -> list[str]:
+    """
+    Weekdays inside the date range that have no bar (exchange holidays).
+
+    Plotly's `rangebreaks` hides these plus weekends, so a daily chart has no
+    empty gaps. Returned as "YYYY-MM-DD" strings.
+    """
+    if len(index) == 0:
+        return []
+    weekdays = pd.bdate_range(index.min(), index.max())
+    missing = weekdays.difference(pd.DatetimeIndex(index).normalize())
+    return [d.strftime("%Y-%m-%d") for d in missing]
+
+
+def _date_breaks(index: pd.DatetimeIndex, interval: str) -> list[dict]:
+    if interval != "1d":
+        return []                     # weekly bars have no weekend gaps to hide
+    breaks = [dict(bounds=["sat", "mon"])]
+    holidays = trading_day_gaps(index)
+    if holidays:
+        breaks.append(dict(values=holidays))
+    return breaks
+
+
+def _style(fig: go.Figure, theme: Theme, title: str | None, height: int,
+           hovermode: str = "x unified") -> go.Figure:
+    """Apply the shared look: transparent background, hairline grid, legend on top."""
+    fig.update_layout(
+        title=dict(text=title, x=0, xanchor="left", font=dict(size=16)) if title else None,
+        height=height,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=theme.text, size=12),
+        margin=dict(l=64, r=64, t=56 if title else 24, b=40),
+        hovermode=hovermode,
+        legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="right", x=1,
+                    bgcolor="rgba(0,0,0,0)", font=dict(color=theme.text)),
+        hoverlabel=dict(font=dict(size=12)),
+    )
+    axis = dict(gridcolor=theme.grid, gridwidth=1, zeroline=False, showline=True,
+                automargin=True,
+                linecolor=theme.grid, tickfont=dict(color=theme.text_secondary),
+                title_font=dict(color=theme.text_secondary))
+    fig.update_xaxes(**axis)
+    fig.update_yaxes(**axis)
+    return fig
+
+
+def _end_label(fig: go.Figure, series: pd.Series, text: str, color: str,
+               theme: Theme, row: int | None = None, col: int | None = None) -> None:
+    """Write a short label just right of a line's last point (a direct label)."""
+    series = series.dropna()
+    if series.empty:
+        return
+    kwargs = dict(row=row, col=col) if row else {}
+    fig.add_annotation(x=series.index[-1], y=float(series.iloc[-1]), text=text,
+                       showarrow=False, xanchor="left", xshift=6,
+                       font=dict(size=11, color=theme.text), **kwargs)
+
+
+# --------------------------------------------------------------------------- #
+# Single stock: price and indicators
+# --------------------------------------------------------------------------- #
+def price_chart(table: pd.DataFrame, ticker: str, interval: str = "1d",
+                theme: Theme = LIGHT,
+                sma_windows: tuple[int, ...] = SMA_WINDOWS,
+                bollinger: bool = False,
+                panels: tuple[str, ...] = PANELS,
+                incomplete_bar: pd.Timestamp | None = None,
+                height: int | None = None) -> go.Figure:
+    """
+    Candlestick chart with moving averages, optional Bollinger Bands, and
+    stacked panels for volume, RSI and MACD.
+
+    Args:
+        table: output of analysis.technical.add_indicators (OHLC + indicators).
+        sma_windows: which SMA lines to draw (each must be in the table).
+        bollinger: shade the Bollinger Bands behind the candles.
+        panels: any of "volume", "rsi", "macd", drawn in that order below.
+        incomplete_bar: date of a live, unfinished bar to mark on the chart.
+    """
+    unknown = [p for p in panels if p not in PANELS]
+    if unknown:
+        raise ValueError(f"Unknown panel(s) {unknown}. Choose from {PANELS}.")
+    missing = [f"SMA {w}" for w in sma_windows if f"SMA {w}" not in table.columns]
+    if missing:
+        raise KeyError(f"Table is missing {missing}. Use add_indicators() first.")
+
+    rows = 1 + len(panels)
+    heights = [0.55] + [0.45 / len(panels)] * len(panels) if panels else [1.0]
+    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=0.03,
+                        row_heights=heights,
+                        subplot_titles=[None] + [_PANEL_TITLES[p] for p in panels])
+
+    # Bollinger Bands first, so they sit behind the candles.
+    if bollinger and {"BB Upper", "BB Lower"} <= set(table.columns):
+        band = f"Bollinger ({BOLLINGER_WINDOW}, {BOLLINGER_NUM_STD:g})"
+        fig.add_trace(go.Scatter(x=table.index, y=table["BB Upper"], name=band,
+                                 legendgroup="bb", line=dict(color=theme.neutral, width=_THIN),
+                                 hovertemplate="%{y:,.2f}"), row=1, col=1)
+        fig.add_trace(go.Scatter(x=table.index, y=table["BB Lower"], name=band,
+                                 legendgroup="bb", showlegend=False, fill="tonexty",
+                                 fillcolor=theme.neutral_fill,
+                                 line=dict(color=theme.neutral, width=_THIN),
+                                 hovertemplate="%{y:,.2f}"), row=1, col=1)
+
+    # Rising candles hollow, falling candles filled: direction is readable
+    # without relying on colour alone.
+    fig.add_trace(go.Candlestick(
+        x=table.index, open=table["Open"], high=table["High"], low=table["Low"],
+        close=table["Close"], name=ticker,
+        increasing=dict(line=dict(color=theme.up, width=1), fillcolor="rgba(0,0,0,0)"),
+        decreasing=dict(line=dict(color=theme.down, width=1), fillcolor=theme.down),
+    ), row=1, col=1)
+
+    for i, window in enumerate(sma_windows):
+        color = theme.sma_colors[i % len(theme.sma_colors)]
+        name = f"SMA {window}"
+        fig.add_trace(go.Scatter(x=table.index, y=table[name], name=name,
+                                 line=dict(color=color, width=_LINE),
+                                 hovertemplate="%{y:,.2f}"), row=1, col=1)
+        _end_label(fig, table[name], name, color, theme, row=1, col=1)
+
+    for r, panel in enumerate(panels, start=2):
+        if panel == "volume":
+            _add_volume(fig, table, theme, r)
+        elif panel == "rsi":
+            _add_rsi(fig, table, theme, r)
+        elif panel == "macd":
+            _add_macd(fig, table, theme, r)
+
+    if incomplete_bar is not None and incomplete_bar in table.index:
+        fig.add_annotation(x=incomplete_bar, y=float(table.at[incomplete_bar, "High"]),
+                           text="Live, not final", showarrow=True, arrowhead=0,
+                           ax=0, ay=-28, font=dict(size=11, color=theme.text),
+                           arrowcolor=theme.text_secondary, row=1, col=1)
+
+    _style(fig, theme, None, height or (420 + 150 * len(panels)))
+    fig.update_xaxes(rangebreaks=_date_breaks(table.index, interval))
+    fig.update_xaxes(rangeslider_visible=False)
+    fig.update_yaxes(title_text="Price (₹)", tickformat=",.0f", row=1, col=1)
+    # Subplot titles are annotations too: make them left-aligned and quiet.
+    for ann in fig.layout.annotations:
+        if ann.text in _PANEL_TITLES.values():
+            ann.update(x=0, xanchor="left", font=dict(size=12, color=theme.text_secondary))
+    return fig
+
+
+def _add_volume(fig: go.Figure, table: pd.DataFrame, theme: Theme, row: int) -> None:
+    fig.add_trace(go.Bar(x=table.index, y=table["Volume"], name="Volume",
+                         marker=dict(color=theme.neutral, line=dict(width=0)),
+                         showlegend=False, hovertemplate="%{y:,.0f}"), row=row, col=1)
+    fig.update_yaxes(tickformat="~s", row=row, col=1)
+
+
+def _add_rsi(fig: go.Figure, table: pd.DataFrame, theme: Theme, row: int) -> None:
+    column = f"RSI {RSI_PERIOD}"
+    fig.add_hrect(y0=RSI_OVERSOLD, y1=RSI_OVERBOUGHT, fillcolor=theme.neutral_fill,
+                  line_width=0, row=row, col=1)
+    for level in (RSI_OVERSOLD, RSI_OVERBOUGHT):
+        fig.add_hline(y=level, line=dict(color=theme.neutral, width=_THIN), row=row, col=1)
+    fig.add_trace(go.Scatter(x=table.index, y=table[column], name=column, showlegend=False,
+                             line=dict(color=theme.series[0], width=_LINE),
+                             hovertemplate="%{y:.1f}"), row=row, col=1)
+    fig.update_yaxes(range=[0, 100], tickvals=[RSI_OVERSOLD, 50, RSI_OVERBOUGHT],
+                     row=row, col=1)
+
+
+def _add_macd(fig: go.Figure, table: pd.DataFrame, theme: Theme, row: int) -> None:
+    hist = table["MACD Histogram"]
+    colors = np.where(hist >= 0, theme.up, theme.down)
+    fig.add_trace(go.Bar(x=table.index, y=hist, name="Histogram", showlegend=False,
+                         marker=dict(color=colors, line=dict(width=0)),
+                         hovertemplate="%{y:+.2f}"), row=row, col=1)
+    fig.add_trace(go.Scatter(x=table.index, y=table["MACD"], name="MACD", showlegend=False,
+                             line=dict(color=theme.series[0], width=_LINE),
+                             hovertemplate="%{y:.2f}"), row=row, col=1)
+    fig.add_trace(go.Scatter(x=table.index, y=table["MACD Signal"], name="Signal",
+                             showlegend=False, line=dict(color=theme.series[1], width=_LINE),
+                             hovertemplate="%{y:.2f}"), row=row, col=1)
+    _end_label(fig, table["MACD"], "MACD", theme.series[0], theme, row=row, col=1)
+    _end_label(fig, table["MACD Signal"], "Signal", theme.series[1], theme, row=row, col=1)
+
+
+# --------------------------------------------------------------------------- #
+# Single stock: risk and returns
+# --------------------------------------------------------------------------- #
+def drawdown_chart(drawdown: pd.Series, theme: Theme = LIGHT, interval: str = "1d",
+                   title: str | None = "Drawdown: distance below the previous high",
+                   height: int = 320) -> go.Figure:
+    """Area chart of drawdown (0 at a new high, negative below it)."""
+    fig = go.Figure(go.Scatter(
+        x=drawdown.index, y=drawdown, name="Drawdown", fill="tozeroy",
+        line=dict(color=theme.down, width=_THIN), fillcolor=_alpha(theme.down, 0.25),
+        hovertemplate="%{y:.1%}<extra></extra>"))
+    worst = drawdown.idxmin()
+    fig.add_annotation(x=worst, y=float(drawdown.min()), text=f"Worst {drawdown.min():.1%}",
+                       showarrow=True, arrowhead=0, ax=0, ay=24,
+                       font=dict(size=11, color=theme.text), arrowcolor=theme.text_secondary)
+    _style(fig, theme, title, height)
+    fig.update_xaxes(rangebreaks=_date_breaks(drawdown.index, interval))
+    fig.update_yaxes(tickformat=".0%")
+    return fig
+
+
+def rolling_volatility_chart(volatility: pd.Series, theme: Theme = LIGHT,
+                             average: float | None = None, interval: str = "1d",
+                             title: str | None = "Rolling volatility (annualised)",
+                             height: int = 320) -> go.Figure:
+    """Line of rolling annualised volatility, with the full-period figure as a reference."""
+    fig = go.Figure(go.Scatter(x=volatility.index, y=volatility, name="Rolling volatility",
+                               line=dict(color=theme.series[0], width=_LINE),
+                               hovertemplate="%{y:.1%}<extra></extra>"))
+    if average is not None:
+        fig.add_hline(y=average, line=dict(color=theme.neutral, width=_THIN),
+                      annotation_text=f"Whole period {average:.1%}",
+                      annotation_position="top right",
+                      annotation_font=dict(size=11, color=theme.text_secondary))
+    _style(fig, theme, title, height)
+    fig.update_xaxes(rangebreaks=_date_breaks(volatility.index, interval))
+    fig.update_yaxes(tickformat=".0%", rangemode="tozero")
+    return fig
+
+
+def returns_histogram(returns: pd.Series, theme: Theme = LIGHT, interval: str = "1d",
+                      bins: int = 50, height: int = 320) -> go.Figure:
+    """How often each size of daily (or weekly) return happened."""
+    unit = "daily" if interval == "1d" else "weekly"
+    fig = go.Figure(go.Histogram(
+        x=returns, nbinsx=bins, name=f"{unit.title()} returns",
+        marker=dict(color=theme.series[0], line=dict(width=0)),
+        hovertemplate="%{x}<br>%{y} " + ("days" if interval == "1d" else "weeks")
+                      + "<extra></extra>"))
+    fig.add_vline(x=0, line=dict(color=theme.neutral, width=_THIN))
+    _style(fig, theme, f"Distribution of {unit} returns", height, hovermode="closest")
+    fig.update_layout(bargap=0.08)
+    fig.update_xaxes(tickformat=".0%", title_text=f"{unit.title()} return")
+    fig.update_yaxes(title_text="Count")
+    return fig
+
+
+# --------------------------------------------------------------------------- #
+# Several stocks
+# --------------------------------------------------------------------------- #
+def growth_chart(normalized: pd.DataFrame, colors: dict[str, str], theme: Theme = LIGHT,
+                 benchmark: str | None = None, interval: str = "1d",
+                 title: str | None = None, height: int = 440) -> go.Figure:
+    """
+    Every stock rebased to 100 on the first shared date (output of
+    analysis.comparison.normalize_prices). The benchmark is drawn in grey.
+    """
+    fig = go.Figure()
+    fig.add_hline(y=NORMALIZE_BASE, line=dict(color=theme.grid, width=_THIN))
+    for name in normalized.columns:
+        is_bench = name == benchmark
+        color = theme.neutral if is_bench else colors[name]
+        label = f"{name} (benchmark)" if is_bench else name
+        fig.add_trace(go.Scatter(
+            x=normalized.index, y=normalized[name], name=label,
+            line=dict(color=color, width=_LINE + (0.6 if is_bench else 0)),
+            hovertemplate="%{y:.1f}"))
+        if len(normalized.columns) <= 4:
+            _end_label(fig, normalized[name], name, color, theme)
+    _style(fig, theme, title or f"Growth of {NORMALIZE_BASE:g} (rebased on the first shared date)",
+           height)
+    fig.update_xaxes(rangebreaks=_date_breaks(normalized.index, interval))
+    fig.update_yaxes(tickformat=".0f")
+    return fig
+
+
+def relative_performance_chart(relative: pd.DataFrame, colors: dict[str, str],
+                               benchmark: str, theme: Theme = LIGHT, interval: str = "1d",
+                               height: int = 360) -> go.Figure:
+    """Each stock's lead (+) or lag (-) versus the benchmark over time."""
+    fig = go.Figure()
+    fig.add_hline(y=0, line=dict(color=theme.neutral, width=_THIN))
+    for name in relative.columns:
+        fig.add_trace(go.Scatter(x=relative.index, y=relative[name], name=name,
+                                 line=dict(color=colors[name], width=_LINE),
+                                 hovertemplate="%{y:+.1%}"))
+    _style(fig, theme, f"Ahead of (+) or behind (-) {benchmark}", height)
+    fig.update_xaxes(rangebreaks=_date_breaks(relative.index, interval))
+    fig.update_yaxes(tickformat="+.0%")
+    return fig
+
+
+def correlation_heatmap(matrix: pd.DataFrame, theme: Theme = LIGHT,
+                        title: str | None = "Correlation of returns",
+                        height: int | None = None) -> go.Figure:
+    """
+    Correlation matrix as a heatmap on a fixed -1 to +1 diverging scale, so
+    grey always means "no relationship" whatever the data.
+    """
+    neg, mid, pos = theme.diverging
+    n = len(matrix)
+    fig = go.Figure(go.Heatmap(
+        z=matrix.values, x=list(matrix.columns), y=list(matrix.index),
+        zmin=-1, zmax=1, zmid=0,
+        colorscale=[[0.0, neg], [0.5, mid], [1.0, pos]],
+        text=np.round(matrix.values, 2), texttemplate="%{text:.2f}",
+        textfont=dict(size=12),
+        xgap=2, ygap=2,
+        colorbar=dict(title=dict(text="r"), tickvals=[-1, -0.5, 0, 0.5, 1],
+                      tickfont=dict(color=theme.text_secondary), outlinewidth=0),
+        hovertemplate="%{y} vs %{x}: %{z:.2f}<extra></extra>"))
+    _style(fig, theme, title, height or max(320, 90 + 56 * n), hovermode="closest")
+    fig.update_xaxes(showgrid=False, showline=False, ticks="", side="bottom")
+    fig.update_yaxes(showgrid=False, showline=False, ticks="", autorange="reversed")
+    return fig
+
+
+def rolling_correlation_chart(correlation: pd.Series, label: str, theme: Theme = LIGHT,
+                              interval: str = "1d", height: int = 320) -> go.Figure:
+    """Rolling correlation of one pair, on a fixed -1 to +1 scale."""
+    fig = go.Figure(go.Scatter(x=correlation.index, y=correlation, name=label,
+                               line=dict(color=theme.series[0], width=_LINE),
+                               hovertemplate="%{y:.2f}<extra></extra>"))
+    fig.add_hline(y=0, line=dict(color=theme.neutral, width=_THIN))
+    _style(fig, theme, f"Rolling correlation: {label}", height)
+    fig.update_xaxes(rangebreaks=_date_breaks(correlation.index, interval))
+    fig.update_yaxes(range=[-1, 1], tickvals=[-1, -0.5, 0, 0.5, 1])
+    return fig
+
+
+def _alpha(hex_color: str, alpha: float) -> str:
+    """'#rrggbb' -> 'rgba(r, g, b, alpha)' for translucent fills."""
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return f"rgba({r}, {g}, {b}, {alpha})"

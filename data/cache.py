@@ -32,14 +32,27 @@ class DiskCache:
         return self.cache_dir / f"{safe}__{period}__{interval}.parquet"
 
     def get(self, ticker: str, period: str, interval: str,
-            ttl_seconds: int) -> pd.DataFrame | None:
-        """Return the cached DataFrame if it exists and is fresh, else None."""
+            ttl_seconds: int, saved_after: float | None = None) -> pd.DataFrame | None:
+        """
+        Return the cached DataFrame if it exists and is fresh, else None.
+
+        Args:
+            ttl_seconds: maximum age of the file.
+            saved_after: optional Unix timestamp. A file written before this
+                moment counts as stale whatever its age. The data service
+                passes the last market close here, so data saved at 14:00
+                (with an unfinished day in it) is not reused at 17:00.
+        """
         path = self._path(ticker, period, interval)
         if not path.exists():
             return None
-        age = time.time() - path.stat().st_mtime
+        written = path.stat().st_mtime
+        age = time.time() - written
         if age > ttl_seconds:
             logger.debug("Cache expired for %s (%.0fs old).", path.name, age)
+            return None
+        if saved_after is not None and written < saved_after:
+            logger.debug("Cache for %s predates the last market close.", path.name)
             return None
         try:
             return pd.read_parquet(path)
