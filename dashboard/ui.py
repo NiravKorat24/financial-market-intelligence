@@ -14,12 +14,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
- claude/project-thread-3vvr1l
-from dashboard.data import data_source
-from dashboard.style import tone_color
-=======
 from dashboard.data import data_source, picker_options
- claude/project-thread-2kmqnz
+from dashboard.style import tone_color
 from data.exceptions import MarketDataError
 from data.market_data import PriceHistory
 from data.stock_list import label

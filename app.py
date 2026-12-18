@@ -32,11 +32,8 @@ pages = [
             icon=":material/candlestick_chart:"),
     st.Page("pages/risk_returns.py", title="Risk and returns", icon=":material/show_chart:"),
     st.Page("pages/compare.py", title="Compare stocks", icon=":material/compare_arrows:"),
- claude/project-thread-2kmqnz
     st.Page("pages/find_stocks.py", title="Find stocks", icon=":material/search:"),
-=======
     st.Page("pages/strategy_lab.py", title="Strategy lab", icon=":material/science:"),
- main
 ]
 
 apply_style(current_theme())
