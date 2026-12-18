@@ -17,6 +17,15 @@ palette below was checked with a colour-blindness simulator):
 
 Light and dark mode each have their own tuned colours (a colour that looks good
 on white is often too dark on black), so this is a choice, not an automatic flip.
+
+**One source of truth.** The same Theme also holds the app's surface colours
+(background, cards, borders, accent), so the charts and the page around them
+always agree. `.streamlit/config.toml` repeats these hex codes for Streamlit's
+own widgets (TOML can't import Python), and `tests/test_design.py` fails if
+the two ever drift apart. Change a colour here AND in config.toml.
+
+The accent (`primary`) is indigo on purpose: it is used for selected buttons,
+pills and toggles, and must never look like "up" (teal) or "down" (red).
 """
 
 from collections.abc import Iterable, Mapping
@@ -26,6 +35,14 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Theme:
     name: str
+    # ---- App surfaces (mirrored in .streamlit/config.toml) ----
+    background: str            # page background
+    surface: str               # cards, sidebar, tooltips
+    surface_alt: str           # inputs, table headers, hover states
+    border: str                # card and input outlines
+    primary: str               # accent: selected widgets, links, focus rings
+    primary_soft: str          # tinted background behind accent elements
+    # ---- Text and chart ink ----
     text: str                  # main text
     text_secondary: str        # axis labels, notes
     grid: str                  # hairline grid, one shade off the background
@@ -38,32 +55,46 @@ class Theme:
     diverging: tuple[str, str, str]    # negative pole, midpoint, positive pole
 
 
+FONT_FAMILY = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+
 LIGHT = Theme(
     name="light",
-    text="#191919",
-    text_secondary="#666666",
-    grid="#e6e6e6",
+    background="#f6f7fb",
+    surface="#ffffff",
+    surface_alt="#eef0f6",
+    border="#e2e5ee",
+    primary="#4f46e5",
+    primary_soft="rgba(79, 70, 229, 0.10)",
+    text="#1b1f2a",
+    text_secondary="#5b6475",
+    grid="#e8eaf1",
     neutral="#8a8a8a",
     neutral_fill="rgba(138, 138, 138, 0.12)",
     series=("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"),
     up="#00b894",
     down="#ec4647",
-    sma_colors=("#257de0", "#f2a600", "#191919"),
+    sma_colors=("#257de0", "#f2a600", "#1b1f2a"),
     diverging=("#1b64be", "#efefef", "#d03b3c"),
 )
 
 DARK = Theme(
     name="dark",
-    text="#efefef",
-    text_secondary="#9c9c9c",
-    grid="#2a2d34",
+    background="#0b1020",
+    surface="#121a2c",
+    surface_alt="#1a2338",
+    border="#263049",
+    primary="#818cf8",
+    primary_soft="rgba(129, 140, 248, 0.16)",
+    text="#e6e9f2",
+    text_secondary="#9aa3b5",
+    grid="#1f2840",
     neutral="#8f8f8f",
     neutral_fill="rgba(143, 143, 143, 0.15)",
     series=("#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23"),
     up="#00a888",
     down="#eb6263",
-    sma_colors=("#338ced", "#c09400", "#efefef"),
-    diverging=("#338ced", "#383838", "#eb6263"),
+    sma_colors=("#338ced", "#c09400", "#e6e9f2"),
+    diverging=("#338ced", "#2b3347", "#eb6263"),
 )
 
 

@@ -6,13 +6,20 @@ and behave the same everywhere.
 """
 
 from collections.abc import Callable
+from html import escape
+from pathlib import Path
 from typing import TypeVar
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+ claude/project-thread-3vvr1l
+from dashboard.data import data_source
+from dashboard.style import tone_color
+=======
 from dashboard.data import data_source, picker_options
+ claude/project-thread-2kmqnz
 from data.exceptions import MarketDataError
 from data.market_data import PriceHistory
 from data.stock_list import label
@@ -30,6 +37,8 @@ from visualization.theme import Theme, get_theme
 
 T = TypeVar("T")
 
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+
 DISCLAIMER = ("Historical analysis for learning only. Not investment advice, and "
               "nothing here predicts future prices.")
 
@@ -45,7 +54,8 @@ def sidebar_settings() -> None:
     page can read it with `settings()`, and it survives switching pages.
     """
     with st.sidebar:
-        st.header("Settings")
+        market_status()
+        st.subheader("Settings")
         period_labels = list(PERIODS)
         st.selectbox("Period", period_labels, key="period_label",
                      index=list(PERIODS.values()).index(DEFAULT_PERIOD))
@@ -55,7 +65,6 @@ def sidebar_settings() -> None:
         st.toggle("Include today's live bar", key="include_incomplete", value=False,
                   help="During market hours (09:15 to 15:30 IST) today's bar is still "
                        "forming. It is left out by default so every bar is final.")
-        market_status()
         if data_source() == "sample":
             st.warning("Sample data mode: these prices are made up "
                        f"({DATA_SOURCE_ENV_VAR}=sample), not real market data.")
@@ -70,12 +79,22 @@ def settings() -> tuple[str, str, bool]:
 
 
 def market_status() -> None:
+    """NSE open/closed, with a pulsing green dot while the market is live."""
     now = now_ist()
     if is_market_open(now):
-        st.markdown(f"**NSE open** · {now:%H:%M} IST")
+        dot, text, note = "live", "NSE open", f"{now:%H:%M} IST · bars update live"
     else:
         close = last_market_close(now)
-        st.markdown(f"**NSE closed** · {now:%H:%M} IST  \nLast close {close:%a %d %b, %H:%M}")
+        dot, text, note = "", "NSE closed", f"Last close {close:%a %d %b, %H:%M} IST"
+    st.html(f'<div class="fmi-status"><span class="fmi-dot {dot}"></span>'
+            f"<div><b>{text}</b><small>{note}</small></div></div>")
+
+
+def brand_logo() -> None:
+    """App logo at the top of the sidebar (a full wordmark, or the icon when collapsed)."""
+    theme = current_theme()
+    st.logo(str(ASSETS / f"logo_{theme.name}.svg"), size="large",
+            icon_image=str(ASSETS / "logo_icon.svg"))
 
 
 # --------------------------------------------------------------------------- #
@@ -118,6 +137,73 @@ def display_name(ticker: str) -> str:
     if ticker in MARKET_INDICES:
         return MARKET_INDICES[ticker]
     return ticker.removesuffix(".NS")
+
+
+# --------------------------------------------------------------------------- #
+# Design-system components
+#
+# Small building blocks that every page uses, so a new page (for example a
+# backtesting or broker page) looks like the others without copying CSS.
+# Their styles live in dashboard/style.py. Text is passed through
+# html.escape, so a stock name can never break the page's HTML.
+# --------------------------------------------------------------------------- #
+def page_header(title: str, subtitle: str | None = None, eyebrow: str | None = None) -> None:
+    """Title block at the top of a page: small accent label, title, one-line summary."""
+    if eyebrow:
+        st.html(f'<div class="fmi-eyebrow">{escape(eyebrow)}</div>')
+    st.title(title, anchor=False)
+    if subtitle:
+        st.html(f'<p class="fmi-subtitle">{escape(subtitle)}</p>')
+
+
+def section(title: str, caption: str | None = None) -> None:
+    """A heading that starts a new part of the page, with an optional explanation."""
+    note = f"<p>{escape(caption)}</p>" if caption else ""
+    st.html(f'<div class="fmi-section"><h3>{escape(title)}</h3>{note}</div>')
+
+
+def badge_html(text: str, tone: str = "neutral") -> str:
+    """
+    A small rounded label coloured by meaning: "up", "down", "neutral" or "accent".
+
+    Returned as HTML so it can sit inside other markup; use `badge()` to show it.
+    """
+    arrow = {"up": "▲ ", "down": "▼ "}.get(tone, "")
+    color = tone_color(current_theme(), tone)
+    return (f'<span class="fmi-badge" style="color:{color}">'
+            f"{arrow}{escape(text)}</span>")
+
+
+def badge(text: str, tone: str = "neutral") -> None:
+    st.html(badge_html(text, tone))
+
+
+def score_tone(score: float | None, threshold: float = 0.2) -> str:
+    """Map a -1..+1 score to a badge tone: clearly positive is up, clearly negative down."""
+    if score is None:
+        return "neutral"
+    if score >= threshold:
+        return "up"
+    if score <= -threshold:
+        return "down"
+    return "neutral"
+
+
+def card(key: str, **kwargs):
+    """
+    A bordered container styled as a card (surface colour, shadow, hover lift).
+
+    `key` must be unique on the page; it becomes the CSS class st-key-fmi-card-<key>.
+    Use it like `with card("trend"): ...`.
+    """
+    return st.container(border=True, key=f"fmi-card-{key}", **kwargs)
+
+
+def nav_card(page: str, label: str, icon: str, description: str) -> None:
+    """A card that links to another page, with a one-line description."""
+    with card(f"nav-{Path(page).stem}", height="stretch"):
+        st.page_link(page, label=label, icon=icon)
+        st.caption(description)
 
 
 # --------------------------------------------------------------------------- #

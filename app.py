@@ -9,13 +9,16 @@ Streamlit re-runs this whole script from top to bottom every time you change a
 widget. That is why the data loaders are cached (dashboard/data.py) and why
 the shared sidebar settings are stored in st.session_state.
 
-This file only sets up the app: page config, the shared sidebar, and the list
-of pages. Each page lives in pages/.
+This file only sets up the app: page config, the design system (theme CSS and
+logo), the shared sidebar, and the list of pages. Each page lives in pages/.
+Because the style is applied here, before any page runs, a new page file gets
+the same look automatically.
 """
 
 import streamlit as st
 
-from dashboard.ui import sidebar_settings
+from dashboard.style import apply_style
+from dashboard.ui import brand_logo, current_theme, sidebar_settings
 
 st.set_page_config(
     page_title="Market Intelligence",
@@ -32,6 +35,8 @@ pages = [
     st.Page("pages/find_stocks.py", title="Find stocks", icon=":material/search:"),
 ]
 
+apply_style(current_theme())
+brand_logo()
 navigation = st.navigation(pages)
 sidebar_settings()
 navigation.run()
