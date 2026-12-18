@@ -161,3 +161,34 @@ def clean_price_data(raw: pd.DataFrame) -> tuple[pd.DataFrame, CleaningReport]:
             report.placeholder_rows_removed,
         )
     return df, report
+
+
+def split_incomplete_bar(df: pd.DataFrame, interval: str,
+                         now: pd.Timestamp | None = None
+                         ) -> tuple[pd.DataFrame, pd.Timestamp | None]:
+    """
+    Separate a still-forming last bar from the finished ones.
+
+    During NSE hours Yahoo includes today's bar (or this week's) while trading
+    is still going on. Only the *last* row can be incomplete, because every
+    earlier bar belongs to a period that has already ended.
+
+    Args:
+        df: clean price data (tz-naive dates, as returned by clean_price_data).
+        interval: "1d" or "1wk".
+        now: the time to judge by (default: now in India). Tests pass a fixed time.
+
+    Returns:
+        (finished bars only, date of the incomplete bar or None). The input is
+        not modified.
+    """
+    # Imported here: utils.market_hours is small, but keeping the import local
+    # makes it obvious this is the only cleaning step that depends on the clock.
+    from utils.market_hours import is_bar_complete
+
+    if df.empty:
+        return df, None
+    last = df.index[-1]
+    if is_bar_complete(last, interval, now):
+        return df, None
+    return df.iloc[:-1], last

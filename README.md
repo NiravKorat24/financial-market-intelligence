@@ -15,8 +15,8 @@ and rule-based trend summaries, presented in a Streamlit dashboard.
 | 2 | Returns, volatility, drawdown | ✅ Done |
 | 3 | Technical indicators | ✅ Done |
 | 4 | Comparison, correlation, trend analysis | ✅ Done |
-| 5 | Streamlit dashboard | ⏳ Next |
-| 6 | Testing, docs, deployment | — |
+| 5 | Streamlit dashboard | ✅ Done |
+| 6 | Testing, docs, deployment | ⏳ Next |
 
 ## Quick start
 
@@ -36,7 +36,10 @@ pip install -r requirements.txt
 pytest -m "not network"
 pytest
 
-# 4. Fetch real data for a stock
+# 4. Start the dashboard (opens http://localhost:8501; Ctrl+C to stop)
+streamlit run app.py
+
+# 5. Or fetch real data for a stock from the command line
 python -m scripts.fetch_sample                    # RELIANCE.NS, 1 year, daily
 python -m scripts.fetch_sample TCS 6mo 1wk        # any ticker / period / interval
 ```
@@ -45,8 +48,13 @@ python -m scripts.fetch_sample TCS 6mo 1wk        # any ticker / period / interv
 
 ```
 financial-market-intelligence/
-├── app.py                     # Streamlit entry point            (Phase 5)
-├── pages/                     # Dashboard pages                  (Phase 5)
+├── app.py                     # Streamlit entry point: sidebar + page list   (Phase 5)
+├── pages/                     # Dashboard pages                              (Phase 5)
+│   ├── home.py                #   NIFTY 50 snapshot and links
+│   ├── stock_analysis.py      #   Candlesticks, indicators, trend reading
+│   ├── risk_returns.py        #   Drawdown, volatility, return distribution
+│   └── compare.py             #   Growth of 100, correlation, beta
+├── dashboard/                 # Streamlit glue: cached loaders, sidebar, errors (Phase 5)
 ├── data/                      # Everything about getting prices
 │   ├── market_data.py         #   Public API: get_price_history(), MarketDataService
 │   ├── providers.py           #   Data sources (YFinanceProvider; add more later)
@@ -62,9 +70,12 @@ financial-market-intelligence/
 │   ├── comparison.py          #   Align, normalise, compare stocks         (Phase 4)
 │   ├── correlation.py         #   Correlation matrix, rolling corr, beta   (Phase 4)
 │   └── trend.py               #   trend_summary(): rule-based trend label  (Phase 4)
-├── visualization/             # Plotly chart builders            (Phase 5)
+├── visualization/             # Plotly charts, no Streamlit inside           (Phase 5)
+│   ├── charts.py              #   price_chart, drawdown, growth, heatmap ...
+│   └── theme.py               #   Light/dark palettes, stable colour per stock
 ├── utils/
 │   ├── config.py              # All settings in one place
+│   ├── market_hours.py        # NSE hours, is a bar finished yet       (Phase 5)
 │   └── helpers.py             # Ticker normalisation, small helpers
 ├── scripts/
 │   ├── fetch_sample.py        # Manual check: download and describe a ticker
@@ -75,11 +86,16 @@ financial-market-intelligence/
 │   ├── test_data_layer.py     # Unit tests (offline) + live tests (network)
 │   ├── test_analysis.py       # Phase 2 analytics tests (offline)
 │   ├── test_indicators.py     # Phase 3 indicator tests
-│   └── test_comparison.py     # Phase 4 comparison/correlation/trend tests
+│   ├── test_comparison.py     # Phase 4 comparison/correlation/trend tests
+│   ├── test_market_hours.py   # Phase 5 live-bar handling and cache expiry
+│   ├── test_charts.py         # Phase 5 chart structure and colours
+│   └── test_dashboard.py      # Phase 5 runs every dashboard page (AppTest)
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
 ├── docs/PHASE_4_GUIDE.md      # Comparison, correlation, trend summaries explained
+├── docs/PHASE_5_GUIDE.md      # Dashboard, charts and live-bar handling explained
+├── .streamlit/config.toml     # Streamlit settings (usage statistics off)
 ├── requirements.txt
 ├── pytest.ini / ruff.toml     # Test and lint settings
 └── .gitignore
@@ -147,6 +163,32 @@ NIFTY 50 in percentage points. The trend summary is a transparent vote of six
 indicator signals (score −1 to +1, label from "Strong downtrend" to "Strong
 uptrend"); every vote keeps its reason. Or run `python -m scripts.compare_stocks`.
 
+## Dashboard
+
+```bash
+streamlit run app.py
+```
+
+Four pages: **Home** (NIFTY 50 snapshot), **Stock analysis** (candlesticks with
+SMA / Bollinger overlays and volume, RSI, MACD panels, trend reading, data
+download), **Risk and returns** (metrics, drawdown, rolling volatility, return
+distribution) and **Compare stocks** (growth of 100, ahead/behind NIFTY,
+performance table with beta, correlation heatmap, rolling correlation). The
+sidebar sets period, daily/weekly bars and whether to show today's live bar.
+Charts follow your computer's light or dark mode.
+
+Every chart is a plain function in `visualization/charts.py`, usable outside
+Streamlit:
+
+```python
+from analysis.technical import add_indicators
+from data.market_data import get_price_history
+from visualization.charts import price_chart
+
+fig = price_chart(add_indicators(get_price_history("TCS", "2y").data), "TCS")
+fig.write_html("tcs.html")
+```
+
 ## Data notes
 
 - **Source:** Yahoo Finance via `yfinance`. It is free and unofficial, so it can
@@ -158,5 +200,11 @@ uptrend"); every vote keeps its reason. Or run `python -m scripts.compare_stocks
 - **Cleaning:** duplicate dates, rows without a close, impossible prices and
   zero-volume holiday placeholder bars are removed. Prices are never filled in
   or invented.
+- **Unfinished bars:** during NSE hours (09:15 to 15:30 IST) Yahoo includes
+  today's bar while it is still forming, and this week's bar until Friday's
+  close. It is left out by default so every bar is final; pass
+  `include_incomplete=True` (or use the dashboard switch) to see it, flagged as
+  live. A bar counts as final 30 minutes after the close.
 - **Cache:** downloads are stored in `.cache/` (git-ignored) for 6 hours (daily)
-  or 24 hours (weekly).
+  or 24 hours (weekly), and always refreshed after a market close. A live bar is
+  refreshed every 15 minutes.

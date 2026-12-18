@@ -21,6 +21,15 @@ CACHE_DIR: Path = PROJECT_ROOT / ".cache" / "market_data"
 DEFAULT_EXCHANGE_SUFFIX: str = ".NS"
 MARKET_TIMEZONE: str = "Asia/Kolkata"
 
+# NSE regular trading session, Monday to Friday, India time (IST).
+MARKET_OPEN_TIME: str = "09:15"
+MARKET_CLOSE_TIME: str = "15:30"
+
+# NSE's official closing price is a weighted average of the last 30 minutes,
+# published a few minutes after 15:30, and Yahoo can take a while to pick it
+# up. A bar only counts as final this many minutes after the close.
+BAR_SETTLE_MINUTES: int = 30
+
 # User-facing label -> yfinance "period" code.
 PERIODS: dict[str, str] = {
     "1 Month": "1mo",
@@ -54,6 +63,10 @@ CACHE_TTL_SECONDS: dict[str, int] = {
     "1d": 6 * 60 * 60,        # daily bars: refresh every 6 hours
     "1wk": 24 * 60 * 60,      # weekly bars: refresh once a day
 }
+
+# When you choose to see today's live (still forming) bar during market hours,
+# a cached copy older than this is downloaded again (15 minutes).
+LIVE_CACHE_TTL_SECONDS: int = 15 * 60
 
 # --------------------------------------------------------------------------- #
 # Network resilience
@@ -162,3 +175,30 @@ TREND_LABELS: tuple[tuple[float, str], ...] = (
 )
 # A trend label needs at least this many signals with enough history behind them.
 TREND_MIN_SIGNALS: int = 3
+
+# --------------------------------------------------------------------------- #
+# Dashboard (Phase 5)
+# --------------------------------------------------------------------------- #
+# Stocks offered in the dashboard's pickers. You can still type any NSE symbol.
+POPULAR_TICKERS: tuple[str, ...] = (
+    "RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "SBIN", "BHARTIARTL",
+    "ITC", "LT", "HINDUNILVR", "AXISBANK", "KOTAKBANK", "MARUTI", "SUNPHARMA",
+    "TATAMOTORS", "WIPRO", "^NSEI",
+)
+DEFAULT_COMPARE_TICKERS: tuple[str, ...] = ("RELIANCE", "TCS", "HDFCBANK", "INFY")
+
+# The comparison page draws one colour per stock; 6 + the benchmark keeps every
+# line distinguishable (see visualization/theme.py).
+MAX_COMPARE_TICKERS: int = 6
+
+# Indicators need history before the first bar you look at (SMA 200 needs 200
+# bars). The dashboard downloads this longer period, computes indicators on it,
+# then shows only the period you chose, so the lines start at the left edge.
+INDICATOR_WARMUP_PERIOD: dict[str, dict[str, str]] = {
+    "1d": {"1mo": "1y", "3mo": "2y", "6mo": "2y", "1y": "2y", "2y": "5y", "5y": "5y"},
+    "1wk": {"1mo": "5y", "3mo": "5y", "6mo": "5y", "1y": "5y", "2y": "5y", "5y": "5y"},
+}
+
+# How long Streamlit keeps a downloaded result in memory (seconds). The disk
+# cache in data/cache.py sits underneath this.
+DASHBOARD_CACHE_TTL_SECONDS: int = 15 * 60

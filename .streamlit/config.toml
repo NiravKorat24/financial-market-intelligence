@@ -1,0 +1,8 @@
+# Streamlit settings for this project (safe to commit: no secrets here).
+[browser]
+# Don't send anonymous usage statistics to Streamlit.
+gatherUsageStats = false
+
+# No [theme] section on purpose: without one, Streamlit follows the light or
+# dark setting of your computer, and the charts follow Streamlit (see
+# dashboard/ui.py current_theme). A custom [theme] pins the app to one look.

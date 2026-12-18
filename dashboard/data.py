@@ -1,0 +1,74 @@
+"""
+Data loading for the dashboard, with Streamlit's in-memory cache on top.
+
+Two cache layers work together:
+
+1. `st.cache_data` (this file) keeps results in memory for
+   DASHBOARD_CACHE_TTL_SECONDS, so clicking around the app is instant.
+2. The Parquet disk cache from Phase 1 sits underneath, so restarting the app
+   does not download everything again.
+
+The functions here return the same objects the analysis modules already use
+(PriceHistory, DataFrames), so the pages stay short.
+"""
+
+from dataclasses import dataclass
+
+import pandas as pd
+import streamlit as st
+
+from analysis.technical import add_indicators
+from analysis.trend import TrendSummary, assess_trend
+from data.market_data import MarketDataService, PriceHistory
+from utils.config import DASHBOARD_CACHE_TTL_SECONDS, INDICATOR_WARMUP_PERIOD
+
+
+@st.cache_resource
+def _service() -> MarketDataService:
+    """One shared data service (and Yahoo connection) for the whole app."""
+    return MarketDataService()
+
+
+@st.cache_data(ttl=DASHBOARD_CACHE_TTL_SECONDS, show_spinner=False)
+def load_history(ticker: str, period: str, interval: str,
+                 include_incomplete: bool = False) -> PriceHistory:
+    """One stock's clean price history. Raises MarketDataError on failure."""
+    return _service().get_price_history(ticker, period, interval,
+                                        include_incomplete=include_incomplete)
+
+
+@st.cache_data(ttl=DASHBOARD_CACHE_TTL_SECONDS, show_spinner=False)
+def load_many(tickers: tuple[str, ...], period: str, interval: str,
+              include_incomplete: bool = False
+              ) -> tuple[dict[str, PriceHistory], dict[str, str]]:
+    """Several stocks; a bad ticker goes into the errors dict instead of failing."""
+    return _service().get_multiple(list(tickers), period, interval,
+                                   include_incomplete=include_incomplete)
+
+
+@dataclass
+class IndicatorView:
+    """Indicators computed on a long history, trimmed to the period on screen."""
+
+    table: pd.DataFrame          # rows inside the chosen period only
+    trend: TrendSummary          # trend reading on the latest bar
+    warmup_period: str           # how much history the indicators were computed on
+
+
+def visible_rows(full: pd.DataFrame, start: pd.Timestamp) -> pd.DataFrame:
+    """Rows from `start` onwards: the part of a longer table that is on screen."""
+    return full.loc[full.index >= start]
+
+
+@st.cache_data(ttl=DASHBOARD_CACHE_TTL_SECONDS, show_spinner=False)
+def load_indicators(ticker: str, period: str, interval: str,
+                    include_incomplete: bool = False) -> IndicatorView:
+    """
+    Indicators for the chosen period, with enough earlier history that the SMA
+    200 and friends already have values on the first visible bar.
+    """
+    view = load_history(ticker, period, interval, include_incomplete)
+    warmup = INDICATOR_WARMUP_PERIOD[interval][period]
+    long = load_history(ticker, warmup, interval, include_incomplete)
+    full = add_indicators(long.data)
+    return IndicatorView(visible_rows(full, view.start), assess_trend(full, long.ticker), warmup)
