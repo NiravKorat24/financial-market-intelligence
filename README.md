@@ -55,11 +55,8 @@ financial-market-intelligence/
 │   ├── stock_analysis.py      #   Candlesticks, indicators, trend reading
 │   ├── risk_returns.py        #   Drawdown, volatility, return distribution
 │   ├── compare.py             #   Growth of 100, correlation, beta
- claude/project-thread-2kmqnz
-│   └── find_stocks.py         #   Search every NSE/BSE stock and open one
-=======
+│   ├── find_stocks.py         #   Search every NSE/BSE stock and open one
 │   └── strategy_lab.py        #   Backtest a trading rule vs buy and hold (Strategy lab)
- main
 ├── dashboard/                 # Streamlit glue: cached loaders, sidebar, errors (Phase 5)
 │   ├── data.py                #   Cached data loaders
 │   ├── ui.py                  #   Shared sidebar + design components (page_header, badge, card)
@@ -116,12 +113,9 @@ financial-market-intelligence/
 ├── docs/PHASE_4_GUIDE.md      # Comparison, correlation, trend summaries explained
 ├── docs/PHASE_5_GUIDE.md      # Dashboard, charts and live-bar handling explained
 ├── docs/PHASE_6_GUIDE.md      # Testing, CI, coverage and deployment explained
-claude/project-thread-3vvr1l
 ├── docs/DESIGN_GUIDE.md       # Colours, components and transitions explained
-├── assets/                    # Logo (light, dark, icon)
-=======
 ├── docs/STOCK_LIST_GUIDE.md   # Every stock: where the list comes from, broker APIs compared
- claude/project-thread-2kmqnz
+├── assets/                    # Logo (light, dark, icon)
 ├── .github/workflows/tests.yml # CI: lint + offline tests on every push/PR (Phase 6)
 ├── .streamlit/config.toml     # Streamlit settings + light/dark theme colours
 ├── requirements.txt           # Packages the app needs to run (used by the deploy)
@@ -203,8 +197,11 @@ Five pages: **Home** (NIFTY 50 snapshot), **Stock analysis** (candlesticks with
 SMA / Bollinger overlays and volume, RSI, MACD panels, trend reading, data
 download), **Risk and returns** (metrics, drawdown, rolling volatility, return
 distribution) and **Compare stocks** (growth of 100, ahead/behind NIFTY,
- claude/project-thread-3vvr1l
-performance table with beta, correlation heatmap, rolling correlation). The
+performance table with beta, correlation heatmap, rolling correlation),
+**Find stocks** (search all 3,611 NSE stocks and 2,197 BSE-only stocks by name
+or symbol) and **Strategy lab** (backtest a trading rule against buy and hold).
+Every stock picker offers the full list too: type part of a company name, e.g.
+"tata pow". See [docs/STOCK_LIST_GUIDE.md](docs/STOCK_LIST_GUIDE.md). The
 sidebar sets period, daily/weekly bars and whether to show today's live bar.
 
 The app has its own design system: indigo accent, teal/red only for up/down,
@@ -212,14 +209,6 @@ navy dark mode, cards with hover lift and gentle page transitions. It follows
 your computer's light or dark mode, and you can switch in ⋮ → Settings. New
 pages get the look by using the components in `dashboard/ui.py`; see
 [docs/DESIGN_GUIDE.md](docs/DESIGN_GUIDE.md).
-=======
-performance table with beta, correlation heatmap, rolling correlation) and
-**Find stocks** (search all 3,611 NSE stocks and 2,197 BSE-only stocks by name
-or symbol). Every stock picker offers the full list too: type part of a
-company name, e.g. "tata pow". See [docs/STOCK_LIST_GUIDE.md](docs/STOCK_LIST_GUIDE.md).
-The sidebar sets period, daily/weekly bars and whether to show today's live bar.
-Charts follow your computer's light or dark mode.
- claude/project-thread-2kmqnz
 
 Every chart is a plain function in `visualization/charts.py`, usable outside
 Streamlit:
