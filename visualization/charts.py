@@ -516,3 +516,64 @@ def trades_chart(ohlc: pd.DataFrame, trades: pd.DataFrame, indicators: pd.DataFr
     fig.update_xaxes(rangebreaks=_date_breaks(ohlc.index, interval))
     fig.update_yaxes(title_text="Price (₹)", tickformat=",.0f", row=1, col=1)
     return fig
+
+
+# --------------------------------------------------------------------------- #
+# Fundamentals (Stage 2)
+# --------------------------------------------------------------------------- #
+CRORE = 1e7       # 1 crore = 1,00,00,000 rupees, the unit Indian results use
+
+
+def financials_bar_chart(table: pd.DataFrame, theme: Theme = LIGHT, title: str | None = None,
+                         in_crore: bool = True, height: int = 340) -> go.Figure:
+    """
+    Line items over fiscal periods as grouped bars (output of
+    analysis.fundamentals.statement_trend; one column per item).
+
+    Bars start at zero, so their heights compare honestly. With one item,
+    loss periods are drawn in the "down" colour and labelled "loss" in the
+    tooltip, so colour is never the only sign. A missing period is a gap,
+    never a zero bar.
+    """
+    if table.empty:
+        raise ValueError("No financial data to draw.")
+    fig = go.Figure()
+    scale = CRORE if in_crore else 1.0
+    unit = "Rs cr" if in_crore else "Rs"
+    single = len(table.columns) == 1
+    for i, column in enumerate(table.columns):
+        values = table[column] / scale
+        if single:
+            colors = [theme.down if v < 0 else theme.primary for v in values.fillna(0)]
+            sign = ["loss" if v < 0 else "" for v in values.fillna(0)]
+        else:
+            colors, sign = theme.series[i % len(theme.series)], [""] * len(values)
+        fig.add_trace(go.Bar(
+            x=list(table.index), y=values, name=column, marker_color=colors,
+            customdata=sign,
+            hovertemplate=f"{column}: %{{y:,.2f}} {unit} %{{customdata}}<extra></extra>"))
+    _style(fig, theme, title, height, hovermode="x unified")
+    fig.update_layout(barmode="group", bargap=0.25, showlegend=not single)
+    fig.update_yaxes(title_text=unit, tickformat=",.0f" if in_crore else ",.2f",
+                     zeroline=True, zerolinecolor=theme.neutral)
+    fig.update_xaxes(type="category", showgrid=False)
+    return fig
+
+
+def margin_chart(margins: pd.DataFrame, theme: Theme = LIGHT,
+                 title: str = "Profit margins", height: int = 320) -> go.Figure:
+    """Margins (fractions) per fiscal period as lines with markers."""
+    if margins.empty:
+        raise ValueError("No margins to draw.")
+    fig = go.Figure()
+    for i, column in enumerate(margins.columns):
+        fig.add_trace(go.Scatter(x=list(margins.index), y=margins[column], name=column,
+                                 mode="lines+markers",
+                                 line=dict(color=theme.series[i % len(theme.series)],
+                                           width=_LINE),
+                                 hovertemplate=f"{column}: %{{y:.1%}}<extra></extra>"))
+    fig.add_hline(y=0, line=dict(color=theme.neutral, width=_THIN))
+    _style(fig, theme, title, height)
+    fig.update_yaxes(tickformat=".0%", rangemode="tozero")
+    fig.update_xaxes(type="category", showgrid=False)
+    return fig

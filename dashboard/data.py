@@ -20,6 +20,11 @@ import streamlit as st
 
 from analysis.technical import add_indicators
 from analysis.trend import TrendSummary, assess_trend
+from data.fundamental_data import (
+    CompanyFundamentals,
+    FundamentalDataService,
+    SampleFundamentalsProvider,
+)
 from data.market_data import MarketDataService, PriceHistory
 from data.sample_provider import SampleDataProvider
 from data.stock_list import StockList, load_stock_list, refresh_stock_list
@@ -72,6 +77,19 @@ def load_many(tickers: tuple[str, ...], period: str, interval: str,
     """Several stocks; a bad ticker goes into the errors dict instead of failing."""
     return _service(data_source()).get_multiple(list(tickers), period, interval,
                                    include_incomplete=include_incomplete)
+
+
+@st.cache_data(ttl=DASHBOARD_CACHE_TTL_SECONDS, show_spinner=False)
+def load_fundamentals(symbol: str) -> CompanyFundamentals:
+    """
+    One company's profile and statements. Raises MarketDataError on failure.
+
+    Sample mode uses a made-up company (never cached to disk). Real data is
+    cached on disk for a day by FundamentalDataService.
+    """
+    if data_source() == "sample":
+        return FundamentalDataService(SampleFundamentalsProvider()).get(symbol)
+    return FundamentalDataService().get(symbol)
 
 
 @dataclass
