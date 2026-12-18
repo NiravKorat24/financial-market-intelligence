@@ -28,7 +28,7 @@ c3.metric("Range in this period", f"{prices.min():,.0f} to {prices.max():,.0f}",
 data_notes(nifty)
 
 st.subheader("Pages")
-a, b, c = st.columns(3)
+a, b, c, d = st.columns(4)
 with a:
     st.page_link("pages/stock_analysis.py", label="Stock analysis",
                  icon=":material/candlestick_chart:")
@@ -44,6 +44,10 @@ with c:
                  icon=":material/compare_arrows:")
     st.caption("Growth of 100, performance table with beta, correlation heatmap "
                "and rolling correlation.")
+with d:
+    st.page_link("pages/strategy_lab.py", label="Strategy lab", icon=":material/science:")
+    st.caption("Test a trading rule (moving averages, RSI, MACD, breakouts) on past "
+               "prices with real NSE costs, against buy and hold.")
 
 st.info("Use the sidebar to change the period, switch between daily and weekly bars, "
         "or include today's live bar during market hours.", icon=":material/tune:")

@@ -202,3 +202,40 @@ INDICATOR_WARMUP_PERIOD: dict[str, dict[str, str]] = {
 # How long Streamlit keeps a downloaded result in memory (seconds). The disk
 # cache in data/cache.py sits underneath this.
 DASHBOARD_CACHE_TTL_SECONDS: int = 15 * 60
+
+# --------------------------------------------------------------------------- #
+# Strategy lab (backtesting)
+# --------------------------------------------------------------------------- #
+# Money the simulated account starts with, in rupees.
+BACKTEST_DEFAULT_CAPITAL: float = 100_000.0
+
+# Statutory charges on an NSE equity *delivery* trade, as fractions of the
+# trade value. These are set by the government, SEBI and NSE, not by your
+# broker, so every broker charges them. They change from time to time (budgets
+# revise STT, NSE revises its fee), so check your broker's charges page:
+#   STT                0.1% on buy and on sell          (delivery)
+#   NSE transaction    0.00297% on buy and sell
+#   SEBI turnover fee  Rs 10 per crore = 0.0001%
+#   Stamp duty         0.015% on buy only               (delivery)
+#   GST                18% on brokerage + transaction + SEBI fees
+#   DP charge          about Rs 15.34 (incl. GST) per stock, on each day you sell
+NSE_DELIVERY_CHARGES: dict[str, float] = {
+    "stt_rate": 0.001,
+    "exchange_rate": 0.0000297,
+    "sebi_rate": 0.000001,
+    "stamp_rate_buy": 0.00015,
+    "gst_rate": 0.18,
+    "dp_charge_per_sell": 15.34,
+}
+
+# Brokerage presets for the strategy lab: (rate of trade value, cap per order in Rs).
+# Discount brokers charge nothing for delivery; full-service brokers often
+# charge a percentage with no cap.
+BROKERAGE_PRESETS: dict[str, tuple[float, float | None]] = {
+    "Discount broker (Rs 0 delivery)": (0.0, None),
+    "Full-service broker (0.3%)": (0.003, None),
+}
+
+# Default slippage: how much worse than the open price an order fills, in
+# basis points (1 bp = 0.01%). Liquid NIFTY 50 stocks: a few bp.
+BACKTEST_DEFAULT_SLIPPAGE_BPS: float = 5.0
