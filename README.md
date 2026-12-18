@@ -192,6 +192,26 @@ fig = price_chart(add_indicators(get_price_history("TCS", "2y").data), "TCS")
 fig.write_html("tcs.html")
 ```
 
+## Data notes
+
+- **Source:** Yahoo Finance via `yfinance`. It is free and unofficial, so it can
+  rate-limit or change without notice. The provider layer is designed so a
+  different source can be swapped in.
+- **Corporate actions:** `Close` is the price actually traded. `Adj Close` is
+  back-adjusted for dividends and splits. Return and volatility calculations use
+  `Adj Close`; candlestick charts use raw OHLC.
+- **Cleaning:** duplicate dates, rows without a close, impossible prices and
+  zero-volume holiday placeholder bars are removed. Prices are never filled in
+  or invented.
+- **Unfinished bars:** during NSE hours (09:15 to 15:30 IST) Yahoo includes
+  today's bar while it is still forming, and this week's bar until Friday's
+  close. It is left out by default so every bar is final; pass
+  `include_incomplete=True` (or use the dashboard switch) to see it, flagged as
+  live. A bar counts as final 30 minutes after the close.
+- **Cache:** downloads are stored in `.cache/` (git-ignored) for 6 hours (daily)
+  or 24 hours (weekly), and always refreshed after a market close. A live bar is
+  refreshed every 15 minutes.
+
 ## Strategy lab (backtesting)
 
 The **Strategy lab** page tests a trading rule on past prices with a simulated
@@ -215,23 +235,3 @@ print(result.trades)
 
 Read [docs/STRATEGY_LAB_GUIDE.md](docs/STRATEGY_LAB_GUIDE.md) before trusting
 any result: it explains look-ahead bias, costs and overfitting.
-
-## Data notes
-
-- **Source:** Yahoo Finance via `yfinance`. It is free and unofficial, so it can
-  rate-limit or change without notice. The provider layer is designed so a
-  different source can be swapped in.
-- **Corporate actions:** `Close` is the price actually traded. `Adj Close` is
-  back-adjusted for dividends and splits. Return and volatility calculations use
-  `Adj Close`; candlestick charts use raw OHLC.
-- **Cleaning:** duplicate dates, rows without a close, impossible prices and
-  zero-volume holiday placeholder bars are removed. Prices are never filled in
-  or invented.
-- **Unfinished bars:** during NSE hours (09:15 to 15:30 IST) Yahoo includes
-  today's bar while it is still forming, and this week's bar until Friday's
-  close. It is left out by default so every bar is final; pass
-  `include_incomplete=True` (or use the dashboard switch) to see it, flagged as
-  live. A bar counts as final 30 minutes after the close.
-- **Cache:** downloads are stored in `.cache/` (git-ignored) for 6 hours (daily)
-  or 24 hours (weekly), and always refreshed after a market close. A live bar is
-  refreshed every 15 minutes.
