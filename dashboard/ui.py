@@ -17,6 +17,7 @@ import streamlit as st
 from dashboard.data import data_source, picker_options
 from dashboard.style import tone_color
 from data.exceptions import MarketDataError
+from data.freshness import freshness
 from data.market_data import PriceHistory
 from data.stock_list import label
 from utils.config import (
@@ -25,10 +26,18 @@ from utils.config import (
     DEFAULT_PERIOD,
     INTERVALS,
     MARKET_INDICES,
+    NSE_HOLIDAYS_SOURCE,
     PERIODS,
+    QUOTE_DELAY_MINUTES,
 )
 from utils.helpers import normalize_ticker
-from utils.market_hours import is_market_open, last_market_close, now_ist
+from utils.market_hours import (
+    holiday_calendar_covers,
+    holiday_name,
+    is_market_open,
+    last_market_close,
+    now_ist,
+)
 from visualization.theme import Theme, get_theme
 
 T = TypeVar("T")
@@ -58,9 +67,11 @@ def sidebar_settings() -> None:
         interval_labels = list(INTERVALS)
         st.radio("Bars", interval_labels, key="interval_label", horizontal=True,
                  index=list(INTERVALS.values()).index(DEFAULT_INTERVAL))
-        st.toggle("Include today's live bar", key="include_incomplete", value=False,
+        st.toggle("Include today's unfinished bar", key="include_incomplete", value=False,
                   help="During market hours (09:15 to 15:30 IST) today's bar is still "
-                       "forming. It is left out by default so every bar is final.")
+                       "forming. It is left out by default so every bar is final. "
+                       f"If you include it, its prices are about {QUOTE_DELAY_MINUTES} "
+                       "minutes old (Yahoo's NSE quotes are delayed), not live.")
         if data_source() == "sample":
             st.warning("Sample data mode: these prices are made up "
                        f"({DATA_SOURCE_ENV_VAR}=sample), not real market data.")
@@ -74,16 +85,32 @@ def settings() -> tuple[str, str, bool]:
     return period, interval, bool(st.session_state.get("include_incomplete", False))
 
 
-def market_status() -> None:
-    """NSE open/closed, with a pulsing green dot while the market is live."""
-    now = now_ist()
+def market_status_text(now: pd.Timestamp) -> tuple[str, str, str]:
+    """
+    (dot class, headline, detail) for the sidebar market indicator.
+
+    Kept separate from the Streamlit call so it can be tested at any moment.
+    Data here is never called "live": Yahoo's NSE quotes are delayed.
+    """
     if is_market_open(now):
-        dot, text, note = "live", "NSE open", f"{now:%H:%M} IST · bars update live"
-    else:
-        close = last_market_close(now)
-        dot, text, note = "", "NSE closed", f"Last close {close:%a %d %b, %H:%M} IST"
-    st.html(f'<div class="fmi-status"><span class="fmi-dot {dot}"></span>'
-            f"<div><b>{text}</b><small>{note}</small></div></div>")
+        return ("live", "NSE open",
+                f"{now:%H:%M} IST · prices delayed ~{QUOTE_DELAY_MINUTES} min")
+    close = last_market_close(now)
+    holiday = holiday_name(now)
+    if holiday and now.weekday() < 5:
+        return "", f"NSE closed: {holiday}", f"Last close {close:%a %d %b, %H:%M} IST"
+    detail = f"Last close {close:%a %d %b, %H:%M} IST"
+    if not holiday_calendar_covers(now):
+        detail += f" · no holiday list loaded for {now.year}"
+    return "", "NSE closed", detail
+
+
+def market_status() -> None:
+    """NSE open/closed (holidays included), with a pulsing dot while trading."""
+    dot, text, note = market_status_text(now_ist())
+    st.html(f'<div class="fmi-status" title="Holidays: {escape(NSE_HOLIDAYS_SOURCE)}">'
+            f'<span class="fmi-dot {dot}"></span>'
+            f"<div><b>{escape(text)}</b><small>{escape(note)}</small></div></div>")
 
 
 def brand_logo() -> None:
@@ -226,14 +253,22 @@ def load_or_stop(loader: Callable[[], T], what: str) -> T:
         st.stop()
 
 
+def freshness_line(history: PriceHistory) -> None:
+    """One line saying what kind of data this is, how old, and where it came from."""
+    info = freshness(history)
+    st.html(f'<div class="fmi-freshness">{badge_html(info.label, info.tone)}'
+            f"<small>{escape(info.text().split(' · ', 1)[1])}</small></div>")
+
+
 def data_notes(history: PriceHistory) -> None:
-    """Where the data came from and anything the cleaning step changed."""
-    source = "cache" if history.from_cache else history.source
+    """Freshness, the period covered, and anything the cleaning step changed."""
+    freshness_line(history)
     st.caption(f"{history.ticker} · {history.start:%d %b %Y} to {history.end:%d %b %Y} · "
-               f"{len(history.data)} bars · from {source}")
+               f"{len(history.data)} bars")
     if history.includes_incomplete_bar:
-        st.warning(f"The last bar ({history.incomplete_bar:%d %b}) is still forming: "
-                   "its close, volume and indicators will change until the market closes.")
+        st.warning(f"The last bar ({history.incomplete_bar:%d %b}) is still forming and its "
+                   f"prices are delayed about {QUOTE_DELAY_MINUTES} minutes: its close, "
+                   "volume and indicators will change until the market closes.")
     for note in history.cleaning.notes:
         if "still forming" in note and history.includes_incomplete_bar:
             continue

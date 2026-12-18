@@ -55,6 +55,35 @@ PRICE_COLUMNS: list[str] = ["Open", "High", "Low", "Close", "Adj Close", "Volume
 # Corporate-action columns kept for transparency (dividends, splits).
 ACTION_COLUMNS: list[str] = ["Dividends", "Stock Splits"]
 
+# Weekday trading holidays on NSE (the exchange is shut all day), with the
+# official source. NSE publishes next year's list in mid-December; add it here
+# when it is out. For a year that is missing, the app still knows weekends but
+# says that it has no holiday list for that year.
+NSE_HOLIDAYS: dict[str, str] = {
+    "2026-01-26": "Republic Day",
+    "2026-03-03": "Holi",
+    "2026-03-26": "Shri Ram Navami",
+    "2026-03-31": "Shri Mahavir Jayanti",
+    "2026-04-03": "Good Friday",
+    "2026-04-14": "Dr. Baba Saheb Ambedkar Jayanti",
+    "2026-05-01": "Maharashtra Day",
+    "2026-05-28": "Bakri Id",
+    "2026-06-26": "Muharram",
+    "2026-09-14": "Ganesh Chaturthi",
+    "2026-10-02": "Mahatma Gandhi Jayanti",
+    "2026-10-20": "Dussehra",
+    "2026-11-10": "Diwali-Balipratipada",
+    "2026-11-24": "Prakash Gurpurb Sri Guru Nanak Dev",
+    "2026-12-25": "Christmas",
+}
+NSE_HOLIDAY_YEARS: tuple[int, ...] = (2026,)
+NSE_HOLIDAYS_SOURCE: str = "NSE circular 212/2025 (12 Dec 2025), trading holidays 2026"
+
+# Yahoo Finance shows NSE prices with this delay (it reports
+# exchangeDataDelayedBy = 15, "Delayed Quote"). So a bar taken during market
+# hours is DELAYED, never live.
+QUOTE_DELAY_MINUTES: int = 15
+
 # --------------------------------------------------------------------------- #
 # Caching
 # --------------------------------------------------------------------------- #
@@ -89,10 +118,13 @@ PERIODS_PER_YEAR: dict[str, int] = {
     "1wk": 52,
 }
 
-# Annual risk-free rate for the Sharpe ratio, as a decimal (0.055 = 5.5%).
-# Approximates the Indian 91-day Treasury Bill yield (about 5.3-5.5% in late
-# 2026, RBI auctions). Update it occasionally; it only affects the Sharpe ratio.
-RISK_FREE_RATE: float = 0.055
+# Annual risk-free rate for the Sharpe ratio, as a decimal (0.061 = 6.1%).
+# The Indian 91-day Treasury Bill cut-off yield: 6.1342% at the RBI auction of
+# 16 Dec 2026. T-bill yields move with RBI policy, so update this (and the
+# as-of date below) every few months. It only affects Sharpe and Sortino.
+RISK_FREE_RATE: float = 0.061
+RISK_FREE_RATE_SOURCE: str = "91-day T-bill cut-off yield, RBI auction"
+RISK_FREE_RATE_AS_OF: str = "2026-12-16"
 
 # --------------------------------------------------------------------------- #
 # Strategy lab (backtesting)
@@ -103,21 +135,41 @@ BACKTEST_DEFAULT_CAPITAL: float = 100_000.0
 # Statutory charges on an NSE equity *delivery* trade, as fractions of the
 # trade value. These are set by the government, SEBI and NSE, not by your
 # broker, so every broker charges them. They change from time to time (budgets
-# revise STT, NSE revises its fee), so check your broker's charges page:
+# revise STT, NSE revises its fee), so each rate carries where it came from
+# and when it was last checked:
 #   STT                0.1% on buy and on sell          (delivery)
-#   NSE transaction    0.00297% on buy and sell
+#   NSE transaction    0.00307% on buy and sell         (since 1 Mar 2026)
 #   SEBI turnover fee  Rs 10 per crore = 0.0001%
 #   Stamp duty         0.015% on buy only               (delivery)
 #   GST                18% on brokerage + transaction + SEBI fees
 #   DP charge          about Rs 15.34 (incl. GST) per stock, on each day you sell
+# These are TODAY's rates. Backtests use NSE_TRANSACTION_FEE_HISTORY below so a
+# trade in 2024 pays the fee that was in force in 2024.
 NSE_DELIVERY_CHARGES: dict[str, float] = {
     "stt_rate": 0.001,
-    "exchange_rate": 0.0000297,
+    "exchange_rate": 0.0000307,
     "sebi_rate": 0.000001,
     "stamp_rate_buy": 0.00015,
     "gst_rate": 0.18,
     "dp_charge_per_sell": 15.34,
 }
+CHARGES_SOURCE: str = "zerodha.com/charges (equity delivery column)"
+CHARGES_SOURCE_URL: str = "https://zerodha.com/charges"
+CHARGES_LAST_VERIFIED: str = "2026-12-18"
+
+# NSE cash-market transaction fee over time: (in force from, rate, source).
+# Earlier rows only matter for backtests that trade before the later dates.
+# A trade before the first date uses the first rate, and the backtest says so.
+NSE_TRANSACTION_FEE_HISTORY: tuple[tuple[str, float, str], ...] = (
+    ("2023-04-01", 0.0000325, "Zerodha bulletin, 3 Apr 2023 (was 0.00345%)"),
+    ("2024-04-01", 0.0000322, "Zerodha bulletin, 15 Mar 2024"),
+    ("2024-10-01", 0.0000297, "Zerodha bulletin, 28 Sep 2024 (SEBI true-to-label rule)"),
+    ("2026-03-01", 0.0000307, "NSE circular NSE/FA/73061, 27 Feb 2026"),
+)
+
+# An order bigger than this share of the bar's traded volume would probably
+# move the price in real life. The backtest still fills it, but warns.
+BACKTEST_MAX_VOLUME_SHARE: float = 0.05
 
 # Brokerage presets for the strategy lab: (rate of trade value, cap per order in Rs).
 # Discount brokers charge nothing for delivery; full-service brokers often

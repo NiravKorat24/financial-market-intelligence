@@ -22,6 +22,7 @@ from dashboard.data import load_indicators, load_many, picker_options
 from dashboard.ui import (
     current_theme,
     display_name,
+    freshness_line,
     load_or_stop,
     page_header,
     section,
@@ -98,6 +99,8 @@ stocks = [n for n in prices.columns if n != benchmark]
 colors, st.session_state["color_slots"] = assign_colors(
     stocks, theme, st.session_state.get("color_slots"))
 
+# Freshness of the oldest download: every stock is cut to the same shared dates.
+freshness_line(min(found.values(), key=lambda h: h.retrieved_at))
 st.caption(f"{prices.index[0]:%d %b %Y} to {prices.index[-1]:%d %b %Y} · "
            f"{len(prices)} shared bars · Adj Close")
 dropped = {names[k]: v for k, v in dates_dropped(found, aligned).items() if v}

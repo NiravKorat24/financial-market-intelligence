@@ -22,7 +22,7 @@ from utils.config import PERIODS_PER_YEAR
 _DAYS_PER_YEAR = 365.25  # calendar days, used by CAGR
 
 
-def _check_prices(prices: pd.Series) -> pd.Series:
+def check_prices(prices: pd.Series) -> pd.Series:
     """Drop missing values and refuse data we cannot compute a return from."""
     if not isinstance(prices, pd.Series):
         raise TypeError("prices must be a pandas Series.")
@@ -32,6 +32,10 @@ def _check_prices(prices: pd.Series) -> pd.Series:
     if (clean <= 0).any():
         raise ValueError("Prices must be positive.")
     return clean
+
+
+# Old private name, kept so existing imports keep working.
+_check_prices = check_prices
 
 
 def periods_per_year(interval: str) -> int:
@@ -51,13 +55,13 @@ def simple_returns(prices: pd.Series) -> pd.Series:
     The first bar has no previous price, so it is dropped rather than set to 0
     (a made-up 0% day would understate volatility).
     """
-    prices = _check_prices(prices)
+    prices = check_prices(prices)
     return prices.pct_change().dropna().rename("Return")
 
 
 def log_returns(prices: pd.Series) -> pd.Series:
     """Natural-log returns: ln(P_t / P_{t-1})."""
-    prices = _check_prices(prices)
+    prices = check_prices(prices)
     return np.log(prices / prices.shift(1)).dropna().rename("Log Return")
 
 
@@ -74,7 +78,7 @@ def cumulative_returns(returns: pd.Series) -> pd.Series:
 
 def total_return(prices: pd.Series) -> float:
     """Return over the whole series: last price / first price - 1."""
-    prices = _check_prices(prices)
+    prices = check_prices(prices)
     return float(prices.iloc[-1] / prices.iloc[0] - 1)
 
 
@@ -89,7 +93,7 @@ def annualized_return(prices: pd.Series) -> float:
     extrapolates wildly (a +5% month becomes ~+80% a year), so treat short
     periods with suspicion.
     """
-    prices = _check_prices(prices)
+    prices = check_prices(prices)
     days = (prices.index[-1] - prices.index[0]).days
     if days <= 0:
         raise ValueError("Prices must span at least one calendar day.")

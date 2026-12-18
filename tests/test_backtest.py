@@ -60,23 +60,30 @@ def random_walk(n=400, seed=1):
 # Costs
 # --------------------------------------------------------------------------- #
 def test_buy_cost_matches_worked_example():
+    # Today's rates (NSE fee 0.00307% since 1 Mar 2026):
+    # STT 100 + stamp 15 + NSE 3.07 + SEBI 0.10 + GST 18% of 3.17 (0.5706) = 118.7406
+    assert CostModel().cost("buy", 100_000) == pytest.approx(118.7406)
+
+
+def test_buy_cost_at_the_previous_nse_fee():
+    # Oct 2024 to Feb 2026 the NSE fee was 0.00297%:
     # STT 100 + stamp 15 + NSE 2.97 + SEBI 0.10 + GST 18% of 3.07 (0.5526) = 118.6226
-    assert CostModel().cost("buy", 100_000) == pytest.approx(118.6226)
+    assert CostModel(exchange_rate=0.0000297).cost("buy", 100_000) == pytest.approx(118.6226)
 
 
 def test_sell_cost_has_dp_charge_and_no_stamp_duty():
-    # STT 100 + NSE 2.97 + SEBI 0.10 + GST 0.5526 + DP 15.34 = 118.9626
+    # STT 100 + NSE 3.07 + SEBI 0.10 + GST 0.5706 + DP 15.34 = 119.0806
     parts = CostModel().breakdown("sell", 100_000)
     assert parts["Stamp duty"] == 0
     assert parts["DP charge"] == 15.34
-    assert parts["Total"] == pytest.approx(118.9626)
+    assert parts["Total"] == pytest.approx(119.0806)
 
 
 def test_brokerage_cap_and_gst_on_brokerage():
-    # 0.03% of 1,00,000 = 30, capped at 20. GST = 18% of (20 + 2.97 + 0.10) = 4.1526
+    # 0.03% of 1,00,000 = 30, capped at 20. GST = 18% of (20 + 3.07 + 0.10) = 4.1706
     parts = CostModel(brokerage_rate=0.0003, brokerage_cap=20).breakdown("buy", 100_000)
     assert parts["Brokerage"] == 20
-    assert parts["GST"] == pytest.approx(4.1526)
+    assert parts["GST"] == pytest.approx(4.1706)
 
 
 def test_free_costs_and_bad_inputs():

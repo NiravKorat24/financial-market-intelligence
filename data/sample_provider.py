@@ -30,6 +30,7 @@ class SampleDataProvider(MarketDataProvider):
     """Deterministic synthetic OHLCV data in the same shape yfinance returns."""
 
     name = "sample data"
+    synthetic = True
 
     def __init__(self, end: pd.Timestamp | None = None) -> None:
         # The last date to generate. Default: yesterday in India, so every bar

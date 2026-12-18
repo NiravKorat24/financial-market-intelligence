@@ -11,6 +11,7 @@ import streamlit as st
 from analysis.backtest import (
     BacktestResult,
     CostModel,
+    CostSchedule,
     backtest_metrics,
     comparison_table,
     run_backtest,
@@ -35,8 +36,13 @@ from dashboard.ui import (
 from utils.config import (
     BACKTEST_DEFAULT_CAPITAL,
     BACKTEST_DEFAULT_SLIPPAGE_BPS,
+    BACKTEST_MAX_VOLUME_SHARE,
     BROKERAGE_PRESETS,
+    CHARGES_LAST_VERIFIED,
+    CHARGES_SOURCE,
+    CHARGES_SOURCE_URL,
     INDICATOR_WARMUP_PERIOD,
+    NSE_DELIVERY_CHARGES,
 )
 from visualization.charts import drawdown_comparison_chart, equity_chart, trades_chart
 
@@ -84,8 +90,9 @@ with st.expander("Account and costs", expanded=False, icon=":material/account_ba
                                   step=10_000.0, key="lab_capital", format="%.0f")
     broker = acc[1].selectbox("Brokerage", [*BROKERAGE_PRESETS, NO_COSTS], key="lab_broker",
                               help="STT, stamp duty, exchange and SEBI fees, GST and the DP "
-                                   "charge are added for every broker. Rates are in "
-                                   "utils/config.py.")
+                                   "charge are added for every broker. Each trade pays the "
+                                   "NSE fee in force on its date. Rates and their sources "
+                                   "are listed under 'Charges used' below the results.")
     slippage = acc[2].slider("Slippage (basis points)", 0.0, 50.0,
                              BACKTEST_DEFAULT_SLIPPAGE_BPS, 1.0, key="lab_slippage",
                              help="How much worse than the open price each order fills. "
@@ -95,7 +102,8 @@ if broker == NO_COSTS:
     costs, slippage_used = CostModel.free(), 0.0
 else:
     rate, cap = BROKERAGE_PRESETS[broker]
-    costs, slippage_used = CostModel(brokerage_rate=rate, brokerage_cap=cap), slippage
+    # The NSE fee in force on each trade's date, not just today's rate.
+    costs, slippage_used = CostSchedule(brokerage_rate=rate, brokerage_cap=cap), slippage
 
 problem = strategy.check(params)
 if problem:
@@ -213,6 +221,18 @@ if len(result.trades):
 else:
     st.caption("No trades.")
 
+with st.expander("Charges used", icon=":material/receipt_long:"):
+    st.markdown(
+        f"Statutory charges (equity delivery), last checked {CHARGES_LAST_VERIFIED} "
+        f"against [{CHARGES_SOURCE}]({CHARGES_SOURCE_URL}): STT "
+        f"{NSE_DELIVERY_CHARGES['stt_rate']:.1%} on buy and sell, stamp duty "
+        f"{NSE_DELIVERY_CHARGES['stamp_rate_buy']:.3%} on buys, SEBI fee Rs 10 per crore, "
+        f"GST {NSE_DELIVERY_CHARGES['gst_rate']:.0%} on fees, DP charge "
+        f"Rs {NSE_DELIVERY_CHARGES['dp_charge_per_sell']:.2f} per sell. The NSE "
+        "transaction fee changed over time; each trade pays the one in force on its date:")
+    st.dataframe(CostSchedule().table(), hide_index=True, width="stretch",
+                 column_config={"NSE fee (%)": st.column_config.NumberColumn(format="%.5f")})
+
 with st.expander("How this test works", icon=":material/school:"):
     st.markdown(
         "- The rule decides at each bar's **close**; the order fills at the **next "
@@ -226,6 +246,12 @@ with st.expander("How this test works", icon=":material/school:"):
         "- Buy & hold buys at the same first open and pays the same costs, so the "
         "comparison is fair.\n"
         "- Not included: dividends, taxes on gains, circuit limits.\n"
+        "- **Liquidity:** every order fills in full at the open. Orders bigger than "
+        f"{BACKTEST_MAX_VOLUME_SHARE:.0%} of the bar's volume are counted in the notes.\n"
+        "- **Survivorship:** the stock list only has companies listed today. Testing "
+        "only today's survivors makes past results look better than they were.\n"
+        "- A trade still open at the end is valued at the last close; *Final value after "
+        "exit costs* also takes off what selling it would cost.\n"
         "- **Overfitting:** if you try many parameter values and keep the best one, "
         "you have found what fitted the past, not what will work next. Read "
         "docs/STRATEGY_LAB_GUIDE.md for more.")

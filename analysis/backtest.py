@@ -19,8 +19,15 @@ What this simulation leaves out, so you know how far to trust it:
   both the strategy and buy-and-hold miss dividend income equally.
 - Taxes on gains (STCG/LTCG), and circuit limits that can stop a fill.
 - Rounding: real contract notes round STT and stamp duty to the rupee.
-- A trade still open on the last day is valued at the close; its selling
-  costs are not deducted.
+- A trade still open on the last day is valued at the close. The metrics show
+  both that value and the value after paying the costs of selling it.
+- Liquidity: every order fills in full at the open. An order bigger than
+  BACKTEST_MAX_VOLUME_SHARE of that bar's volume gets a warning, because in
+  real life it would move the price.
+
+Charges change over time. `CostSchedule` applies the NSE fee that was in force
+on each trade's date (utils/config.py NSE_TRANSACTION_FEE_HISTORY), so a 2024
+trade is not charged 2026 rates.
 
 The result is a description of the past. A rule that worked on one stock over
 one period can easily fail on the next. See docs/STRATEGY_LAB_GUIDE.md.
@@ -37,7 +44,9 @@ from analysis.risk import annualized_volatility, max_drawdown, sharpe_ratio
 from utils.config import (
     BACKTEST_DEFAULT_CAPITAL,
     BACKTEST_DEFAULT_SLIPPAGE_BPS,
+    BACKTEST_MAX_VOLUME_SHARE,
     NSE_DELIVERY_CHARGES,
+    NSE_TRANSACTION_FEE_HISTORY,
     RISK_FREE_RATE,
 )
 
@@ -50,17 +59,18 @@ class CostModel:
     """
     Charges on one equity delivery order. Rates are fractions of the order value.
 
-    Worked example, buying Rs 1,00,000 of shares with a Rs 0 brokerage broker:
+    Worked example, buying Rs 1,00,000 of shares with a Rs 0 brokerage broker
+    at the rates in force since 1 March 2026:
 
         STT           0.1%      = Rs 100.00
         Stamp duty    0.015%    = Rs  15.00   (buy side only)
-        NSE fee       0.00297%  = Rs   2.97
+        NSE fee       0.00307%  = Rs   3.07
         SEBI fee      0.0001%   = Rs   0.10
-        GST           18% of (0 + 2.97 + 0.10) = Rs 0.55
-        Total                    ~ Rs 118.62  (about 0.12%)
+        GST           18% of (0 + 3.07 + 0.10) = Rs 0.57
+        Total                    ~ Rs 118.74  (about 0.12%)
 
-    Selling the same value: STT 100 + NSE 2.97 + SEBI 0.10 + GST 0.55
-    + DP charge 15.34 = Rs 118.96. A full round trip costs about 0.24%, so a
+    Selling the same value: STT 100 + NSE 3.07 + SEBI 0.10 + GST 0.57
+    + DP charge 15.34 = Rs 119.08. A full round trip costs about 0.24%, so a
     strategy that trades 20 times a year gives up ~5% a year before it starts.
     """
 
@@ -107,6 +117,50 @@ class CostModel:
         return self.breakdown(side, value)["Total"]
 
 
+class CostSchedule:
+    """
+    Charges that change over time: the CostModel in force on each date.
+
+    Built from NSE_TRANSACTION_FEE_HISTORY. Only the NSE fee changes between
+    periods; STT, stamp duty, SEBI fee, GST and DP charge use today's rates,
+    which were unchanged for delivery trades over those dates. A date before
+    the first entry uses the first entry, and `before_first` records that.
+    """
+
+    def __init__(self, brokerage_rate: float = 0.0, brokerage_cap: float | None = None,
+                 history: tuple[tuple[str, float, str], ...] = NSE_TRANSACTION_FEE_HISTORY
+                 ) -> None:
+        if not history:
+            raise ValueError("history needs at least one (date, rate, source) entry.")
+        rows = sorted(history)
+        self.starts = [pd.Timestamp(d) for d, _, _ in rows]
+        self.models = [CostModel(brokerage_rate, brokerage_cap, exchange_rate=rate)
+                       for _, rate, _ in rows]
+        self.sources = [src for _, _, src in rows]
+        self.before_first = False
+
+    def on(self, date: pd.Timestamp) -> CostModel:
+        """The CostModel for a trade on `date`."""
+        date = pd.Timestamp(date)
+        if date < self.starts[0]:
+            self.before_first = True
+            return self.models[0]
+        i = max(k for k, start in enumerate(self.starts) if start <= date)
+        return self.models[i]
+
+    def table(self) -> pd.DataFrame:
+        """The NSE fee periods, for showing on the page."""
+        return pd.DataFrame({
+            "In force from": [d.date() for d in self.starts],
+            "NSE fee (%)": [m.exchange_rate * 100 for m in self.models],
+            "Source": self.sources,
+        })
+
+
+def _model_for(costs: "CostModel | CostSchedule", date: pd.Timestamp) -> CostModel:
+    return costs.on(date) if isinstance(costs, CostSchedule) else costs
+
+
 # --------------------------------------------------------------------------- #
 # Results
 # --------------------------------------------------------------------------- #
@@ -122,10 +176,20 @@ class BacktestResult:
     interval: str
     total_costs: float
     notes: list[str] = field(default_factory=list)
+    # Costs of selling a position still open on the last bar (0 if flat).
+    exit_costs_if_sold: float = 0.0
+    # Orders larger than BACKTEST_MAX_VOLUME_SHARE of their bar's volume.
+    large_orders: int = 0
 
     @property
     def final_value(self) -> float:
+        """Account value at the last close (an open position marked at that close)."""
         return float(self.equity["Equity"].iloc[-1])
+
+    @property
+    def final_value_net(self) -> float:
+        """Final value if the open position were sold at the last close, after costs."""
+        return self.final_value - self.exit_costs_if_sold
 
 
 # --------------------------------------------------------------------------- #
@@ -143,7 +207,7 @@ def _shares_affordable(cash: float, price: float, costs: CostModel) -> int:
 
 def run_backtest(ohlc: pd.DataFrame, positions: pd.Series,
                  capital: float = BACKTEST_DEFAULT_CAPITAL,
-                 costs: CostModel | None = None,
+                 costs: CostModel | CostSchedule | None = None,
                  slippage_bps: float = BACKTEST_DEFAULT_SLIPPAGE_BPS,
                  interval: str = "1d",
                  start: pd.Timestamp | None = None) -> BacktestResult:
@@ -155,7 +219,9 @@ def run_backtest(ohlc: pd.DataFrame, positions: pd.Series,
         positions: target position per bar, same index as ohlc. Usually the
             "Position" column from analysis.strategies.build_signals.
         capital: starting cash in rupees.
-        costs: charges per order (default: NSE delivery, Rs 0 brokerage).
+        costs: charges per order: a CostModel (one set of rates) or a
+            CostSchedule (the rates in force on each trade's date). Default:
+            today's NSE delivery rates, Rs 0 brokerage.
         slippage_bps: buys fill this many basis points above the open, sells below.
         interval: "1d" or "1wk" (for annualising volatility and Sharpe).
         start: first bar of the test. Indicators can be computed on earlier
@@ -181,6 +247,8 @@ def run_backtest(ohlc: pd.DataFrame, positions: pd.Series,
 
     opens = ohlc["Open"].to_numpy(dtype=float)
     closes = ohlc["Close"].to_numpy(dtype=float)
+    volumes = (ohlc["Volume"].to_numpy(dtype=float) if "Volume" in ohlc.columns
+               else np.full(len(ohlc), np.nan))
     target = positions.fillna(0).astype(int).to_numpy()
     dates = ohlc.index
     slip = slippage_bps / 10_000
@@ -190,14 +258,20 @@ def run_backtest(ohlc: pd.DataFrame, positions: pd.Series,
     trades: list[dict] = []
     entry: dict | None = None
     skipped_buys = 0
+    large_orders = 0
+
+    def too_big(n: int, i: int) -> bool:
+        return bool(volumes[i] > 0 and n > BACKTEST_MAX_VOLUME_SHARE * volumes[i])
 
     for i in range(len(dates)):
         want = target[i - 1] if i > 0 else 0        # decided at the previous close
+        model = _model_for(costs, dates[i])
         if want == 1 and shares == 0:
             price = opens[i] * (1 + slip)
-            n = _shares_affordable(cash, price, costs)
+            n = _shares_affordable(cash, price, model)
             if n > 0:
-                fee = costs.cost("buy", n * price)
+                large_orders += too_big(n, i)
+                fee = model.cost("buy", n * price)
                 cash -= n * price + fee
                 total_costs += fee
                 shares = n
@@ -207,7 +281,8 @@ def run_backtest(ohlc: pd.DataFrame, positions: pd.Series,
                 skipped_buys += 1
         elif want == 0 and shares > 0:
             price = opens[i] * (1 - slip)
-            fee = costs.cost("sell", shares * price)
+            large_orders += too_big(shares, i)
+            fee = model.cost("sell", shares * price)
             cash += shares * price - fee
             total_costs += fee
             trades.append(_close_trade(entry, dates[i], price, fee, i, "Closed"))
@@ -224,15 +299,28 @@ def run_backtest(ohlc: pd.DataFrame, positions: pd.Series,
     equity["Equity"] = equity["Cash"] + equity["Shares"] * equity["Close"]
     equity["Drawdown"] = equity["Equity"] / equity["Equity"].cummax() - 1
 
+    exit_costs = 0.0
+    if shares > 0:
+        exit_costs = _model_for(costs, dates[-1]).cost("sell", shares * closes[-1])
+
     notes = []
     if skipped_buys:
         notes.append(f"{skipped_buys} buy signal(s) skipped: not enough cash for even one "
                      "share. Raise the starting capital.")
     if entry is not None:
-        notes.append("The last trade is still open; it is valued at the final close "
-                     "without selling costs.")
+        notes.append(f"The last trade is still open. It is valued at the final close; "
+                     f"selling it would cost about Rs {exit_costs:,.0f} more, shown in "
+                     "'Final value after exit costs'.")
+    if large_orders:
+        notes.append(f"{large_orders} order(s) were bigger than "
+                     f"{BACKTEST_MAX_VOLUME_SHARE:.0%} of that bar's traded volume. A real "
+                     "order that size would likely move the price, so those fills are "
+                     "optimistic.")
+    if isinstance(costs, CostSchedule) and costs.before_first:
+        notes.append(f"Trades before {costs.starts[0]:%d %b %Y} use the earliest NSE fee "
+                     "on record here; the real fee then may have been different.")
     return BacktestResult(equity, pd.DataFrame(trades, columns=TRADE_COLUMNS), float(capital),
-                          interval, total_costs, notes)
+                          interval, total_costs, notes, exit_costs, large_orders)
 
 
 def _close_trade(entry: dict, date: pd.Timestamp, price: float, sell_fee: float,
@@ -252,6 +340,7 @@ def _close_trade(entry: dict, date: pd.Timestamp, price: float, sell_fee: float,
 # --------------------------------------------------------------------------- #
 METRIC_LABELS = {
     "final_value": "Final value (Rs)",
+    "final_value_net": "Final value after exit costs (Rs)",
     "total_return": "Total return",
     "cagr": "CAGR",
     "volatility": "Volatility (annual)",
@@ -294,6 +383,7 @@ def backtest_metrics(result: BacktestResult,
     days = (equity.index[-1] - equity.index[0]).days
     return {
         "final_value": float(equity.iloc[-1]),
+        "final_value_net": result.final_value_net,
         "total_return": float(equity.iloc[-1] / result.capital - 1),
         "cagr": annualized_return(equity) if days > 0 else float("nan"),
         "volatility": annualized_volatility(returns, ppy) if len(returns) > 1 else float("nan"),
@@ -314,7 +404,7 @@ def backtest_metrics(result: BacktestResult,
 def _fmt(key: str, value: float) -> str:
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return "n/a"
-    if key in ("final_value", "total_costs"):
+    if key in ("final_value", "final_value_net", "total_costs"):
         return f"{value:,.0f}"
     if key == "trades":
         return f"{int(value)}"

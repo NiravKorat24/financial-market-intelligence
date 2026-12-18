@@ -72,4 +72,5 @@ with e:
 
 st.info("Use the sidebar to change the period, switch between daily and weekly bars, "
         "or include today's live bar during market hours.", icon=":material/tune:")
-st.caption(DISCLAIMER + " Data: Yahoo Finance via yfinance (unofficial, may be delayed).")
+st.caption(DISCLAIMER + " Data: Yahoo Finance via yfinance (unofficial; NSE prices are "
+           "end-of-day, or delayed about 15 minutes during market hours, never live).")

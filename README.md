@@ -251,10 +251,22 @@ notice says when sample data is on.
   today's bar while it is still forming, and this week's bar until Friday's
   close. It is left out by default so every bar is final; pass
   `include_incomplete=True` (or use the dashboard switch) to see it, flagged as
-  live. A bar counts as final 30 minutes after the close.
+  **delayed**: Yahoo's NSE quotes are about 15 minutes old, so nothing in this
+  app is live. A bar counts as final 30 minutes after the close.
+- **Freshness:** every page shows what kind of data it is (end-of-day, delayed
+  or synthetic sample), the last bar's date, when it was really downloaded
+  (the cache file's time, not the time you opened the page) and the source.
+- **Holidays:** the market clock knows NSE's official 2026 trading holidays
+  (`NSE_HOLIDAYS` in `utils/config.py`, from NSE circular 212/2025). Add each
+  new year's list when NSE publishes it in December; until then the sidebar
+  says that no holiday list is loaded for that year.
 - **Cache:** downloads are stored in `.cache/` (git-ignored) for 6 hours (daily)
-  or 24 hours (weekly), and always refreshed after a market close. A live bar is
-  refreshed every 15 minutes.
+  or 24 hours (weekly), and always refreshed after a market close. An
+  unfinished bar is refreshed every 15 minutes.
+- **Risk-free rate:** 6.1% a year, the 91-day T-bill cut-off yield at the RBI
+  auction of 16 Dec 2026 (`RISK_FREE_RATE` and its as-of date in
+  `utils/config.py`). It is used by the Sharpe ratio. See
+  [docs/STAGE_1_GUIDE.md](docs/STAGE_1_GUIDE.md) for every accuracy fix.
 
 ## Strategy lab (backtesting)
 
