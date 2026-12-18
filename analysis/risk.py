@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from analysis.returns import _check_prices
+from analysis.returns import check_prices
 from utils.config import ROLLING_VOLATILITY_WINDOW
 
 
@@ -62,7 +62,7 @@ def drawdown_series(prices: pd.Series) -> pd.DataFrame:
 
     Returns a DataFrame with columns Price, Peak, Drawdown.
     """
-    prices = _check_prices(prices)
+    prices = check_prices(prices)
     peak = prices.cummax()
     return pd.DataFrame({
         "Price": prices,

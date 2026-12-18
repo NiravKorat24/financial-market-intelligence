@@ -46,6 +46,7 @@ from utils.config import (
     DEFAULT_PERIOD,
     INTERVALS,
     LIVE_CACHE_TTL_SECONDS,
+    MARKET_TIMEZONE,
     PERIODS,
 )
 from utils.helpers import normalize_ticker
@@ -64,12 +65,30 @@ class PriceHistory:
     data: pd.DataFrame
     source: str                     # provider name, e.g. "yfinance"
     from_cache: bool
-    retrieved_at: datetime
+    retrieved_at: datetime          # when it was downloaded (IST), cache or not
     cleaning: CleaningReport = field(default_factory=CleaningReport)
     # Date of a bar that was still forming when the data was fetched (None if
     # every bar was finished), and whether that bar was kept in `data`.
     incomplete_bar: pd.Timestamp | None = None
     includes_incomplete_bar: bool = False
+    # True when the prices are made up (sample provider), never real data.
+    synthetic: bool = False
+
+    @property
+    def data_kind(self) -> str:
+        """
+        What kind of prices these are, for labels on screen:
+
+        - "synthetic": made-up sample data
+        - "delayed":   the last bar is today's unfinished bar, from a quote
+                       that is about QUOTE_DELAY_MINUTES old (never "live")
+        - "end-of-day": every bar is a finished trading day or week
+        """
+        if self.synthetic:
+            return "synthetic"
+        if self.includes_incomplete_bar:
+            return "delayed"
+        return "end-of-day"
 
     @property
     def start(self) -> pd.Timestamp:
@@ -125,12 +144,19 @@ class MarketDataService:
         full = None
         report = None
         from_cache = False
+        retrieved_at = now
         if self.use_cache and not force_refresh:
             full = self.cache.get(symbol, period, interval, ttl, saved_after)
             if full is not None:
                 logger.info("Cache hit: %s %s %s", symbol, period, interval)
                 from_cache = True
                 report = CleaningReport(len(full), len(full))
+                # When the data was really downloaded: the cache file's time,
+                # not "now". Otherwise a 5-hour-old copy would look fresh.
+                saved = self.cache.saved_at(symbol, period, interval)
+                if saved is not None:
+                    retrieved_at = pd.Timestamp(saved, unit="s", tz="UTC").tz_convert(
+                        MARKET_TIMEZONE)
 
         if full is None:
             logger.info("Downloading %s (%s, %s) from %s",
@@ -160,8 +186,9 @@ class MarketDataService:
             )
 
         return PriceHistory(symbol, period, interval, data, self.provider.name,
-                            from_cache, datetime.now(), report,
-                            incomplete, include_incomplete and incomplete is not None)
+                            from_cache, retrieved_at.floor("us").to_pydatetime(), report,
+                            incomplete, include_incomplete and incomplete is not None,
+                            getattr(self.provider, "synthetic", False))
 
     def get_multiple(self, tickers: list[str], period: str = DEFAULT_PERIOD,
                      interval: str = DEFAULT_INTERVAL,

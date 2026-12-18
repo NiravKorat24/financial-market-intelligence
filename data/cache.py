@@ -60,6 +60,11 @@ class DiskCache:
             logger.warning("Ignoring unreadable cache file %s: %s", path, exc)
             return None
 
+    def saved_at(self, ticker: str, period: str, interval: str) -> float | None:
+        """Unix time the cached file was written, or None if there is no file."""
+        path = self._path(ticker, period, interval)
+        return path.stat().st_mtime if path.exists() else None
+
     def set(self, ticker: str, period: str, interval: str,
             df: pd.DataFrame) -> None:
         """Save a DataFrame. Failure to write is logged, never raised."""

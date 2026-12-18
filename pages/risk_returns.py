@@ -17,7 +17,13 @@ from dashboard.ui import (
     show_chart,
     ticker_picker,
 )
-from utils.config import RETURNS_PRICE_COLUMN, ROLLING_VOLATILITY_WINDOW
+from utils.config import (
+    RETURNS_PRICE_COLUMN,
+    RISK_FREE_RATE,
+    RISK_FREE_RATE_AS_OF,
+    RISK_FREE_RATE_SOURCE,
+    ROLLING_VOLATILITY_WINDOW,
+)
 from visualization.charts import drawdown_chart, returns_histogram, rolling_volatility_chart
 
 period, interval, include_incomplete = settings()
@@ -69,4 +75,5 @@ with right:
 section("All metrics")
 st.dataframe(summary.to_frame(), width="stretch", height="content")
 st.caption("Returns use Adj Close (adjusted for dividends and splits). "
-           "Sharpe ratio uses the risk-free rate set in utils/config.py.")
+           f"Sharpe ratio uses a risk-free rate of {RISK_FREE_RATE:.2%} a year: the "
+           f"{RISK_FREE_RATE_SOURCE} of {RISK_FREE_RATE_AS_OF} (set in utils/config.py).")

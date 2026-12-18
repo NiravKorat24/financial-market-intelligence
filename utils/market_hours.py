@@ -17,9 +17,11 @@ has had time to settle:
     weekly bar dated W  -> complete after Friday 15:30 IST + BAR_SETTLE_MINUTES
                            of W's week (Yahoo dates weekly bars by Monday)
 
-Limitation: there is no holiday calendar here. On a trading holiday Yahoo
-simply has no bar for that day, so nothing is wrongly kept. The only effect is
-that a week ending in a Friday holiday counts as complete a few hours late.
+Holidays: NSE's official holiday list (utils/config.py NSE_HOLIDAYS) is used,
+so on Christmas the app says "closed: Christmas", not "open". For a year whose
+list is not loaded yet, only weekends are known; `holiday_calendar_covers()`
+tells the dashboard to say so. A week whose Friday is a holiday is complete
+after Thursday's close.
 
 Every function takes `now` as an argument (default: the real current time) so
 the tests can pretend it is any day and time.
@@ -34,6 +36,8 @@ from utils.config import (
     MARKET_CLOSE_TIME,
     MARKET_OPEN_TIME,
     MARKET_TIMEZONE,
+    NSE_HOLIDAY_YEARS,
+    NSE_HOLIDAYS,
 )
 
 _OPEN = time.fromisoformat(MARKET_OPEN_TIME)
@@ -66,9 +70,20 @@ def _at(day: pd.Timestamp, clock: time) -> pd.Timestamp:
     return day + pd.Timedelta(hours=clock.hour, minutes=clock.minute)
 
 
+def holiday_name(moment: pd.Timestamp | None = None) -> str | None:
+    """Name of the NSE holiday on that date, or None if it is not one."""
+    return NSE_HOLIDAYS.get(f"{to_ist(moment):%Y-%m-%d}")
+
+
+def holiday_calendar_covers(moment: pd.Timestamp | None = None) -> bool:
+    """True when the official holiday list for that year is loaded."""
+    return to_ist(moment).year in NSE_HOLIDAY_YEARS
+
+
 def is_trading_day(moment: pd.Timestamp | None = None) -> bool:
-    """Monday to Friday. (Exchange holidays are not known here.)"""
-    return to_ist(moment).weekday() < 5
+    """Monday to Friday, and not an NSE holiday in the loaded holiday list."""
+    moment = to_ist(moment)
+    return moment.weekday() < 5 and holiday_name(moment) is None
 
 
 def is_market_open(moment: pd.Timestamp | None = None) -> bool:
@@ -89,7 +104,7 @@ def last_market_close(moment: pd.Timestamp | None = None) -> pd.Timestamp:
     close = _at(moment, _CLOSE)
     if moment < close:
         close -= pd.Timedelta(days=1)
-    while close.weekday() >= 5:          # step back over Saturday and Sunday
+    while not is_trading_day(close):     # step back over weekends and holidays
         close -= pd.Timedelta(days=1)
     return close
 
@@ -98,8 +113,12 @@ def bar_final_time(bar_date: pd.Timestamp, interval: str) -> pd.Timestamp:
     """When the bar dated `bar_date` becomes final (IST), for "1d" or "1wk"."""
     day = to_ist(bar_date).normalize()
     if interval == "1wk":
-        # Move to the Friday of that bar's week (weekday(): Monday 0 ... Friday 4).
-        day += pd.Timedelta(days=4 - day.weekday())
+        # Move to the Friday of that bar's week (weekday(): Monday 0 ... Friday 4),
+        # then back over holidays to the week's last trading day.
+        monday = day - pd.Timedelta(days=day.weekday())
+        day = monday + pd.Timedelta(days=4)
+        while day > monday and not is_trading_day(day):
+            day -= pd.Timedelta(days=1)
     elif interval != "1d":
         raise ValueError(f"Unsupported interval '{interval}'. Use '1d' or '1wk'.")
     return _at(day, _CLOSE) + pd.Timedelta(minutes=BAR_SETTLE_MINUTES)

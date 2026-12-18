@@ -8,7 +8,9 @@ from utils.config import DEFAULT_EXCHANGE_SUFFIX
 
 # Letters, digits, '&', '-' and '.', optionally starting with '^' (indices
 # such as ^NSEI). Examples: RELIANCE, M&M.NS, BAJAJ-AUTO.NS, ^NSEI.
-_TICKER_PATTERN = re.compile(r"^\^?[A-Z0-9&\-]+(\.[A-Z]{1,3})?$")
+# A valid Yahoo symbol: optional ^ (index), letters/digits/&/-, optional .NS/.BO suffix.
+# data/stock_list.py uses the same pattern, so every listed symbol is accepted here.
+TICKER_PATTERN = re.compile(r"^\^?[A-Z0-9&\-]+(\.[A-Z]{1,3})?$")
 
 
 def normalize_ticker(symbol: str, default_suffix: str = DEFAULT_EXCHANGE_SUFFIX) -> str:
@@ -27,7 +29,7 @@ def normalize_ticker(symbol: str, default_suffix: str = DEFAULT_EXCHANGE_SUFFIX)
 
     cleaned = symbol.strip().upper()
 
-    if not _TICKER_PATTERN.match(cleaned):
+    if not TICKER_PATTERN.match(cleaned):
         raise ValueError(f"'{symbol}' is not a valid ticker symbol format.")
 
     if not cleaned.startswith("^") and "." not in cleaned:

@@ -44,13 +44,14 @@ from utils.config import (
     STOCK_LIST_CACHE_PATH,
     STOCK_LIST_PATH,
 )
+from utils.helpers import TICKER_PATTERN
 
 logger = logging.getLogger(__name__)
 
 COLUMNS: list[str] = ["symbol", "name", "exchange", "market_cap"]
 
 # Same rule as utils.helpers.normalize_ticker, so every listed symbol is accepted.
-_SYMBOL_PATTERN = re.compile(r"^\^?[A-Z0-9&\-]+(\.[A-Z]{1,3})?$")
+_SYMBOL_PATTERN = TICKER_PATTERN
 
 # A screener function: (exchange code, offset, page size) -> Yahoo's answer,
 # a dict with "total" and "quotes". Tests pass a fake one.

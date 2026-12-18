@@ -24,6 +24,8 @@ class MarketDataProvider(ABC):
     """Interface every data source must implement."""
 
     name: str = "abstract"
+    # True for made-up data (the sample provider). The dashboard labels it.
+    synthetic: bool = False
 
     @abstractmethod
     def fetch(self, ticker: str, period: str, interval: str) -> pd.DataFrame:
@@ -39,6 +41,7 @@ class YFinanceProvider(MarketDataProvider):
     """Historical prices from Yahoo Finance using the yfinance library."""
 
     name = "yfinance"
+    label = "Yahoo Finance (via yfinance)"
 
     def __init__(self, max_retries: int = MAX_RETRIES,
                  backoff_seconds: float = RETRY_BACKOFF_SECONDS) -> None:

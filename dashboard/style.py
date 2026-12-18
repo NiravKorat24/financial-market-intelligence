@@ -168,6 +168,10 @@ button, [data-baseweb="select"] > div, [data-baseweb="input"],
 
 .fmi-status {{ display: flex; align-items: baseline; gap: 0.5rem; font-size: 0.9rem; }}
 .fmi-status small {{ display: block; color: var(--fmi-muted); }}
+/* Data freshness: a kind badge plus 'last bar ... fetched ... source'. */
+.fmi-freshness {{ display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+  margin: 0.25rem 0; }}
+.fmi-freshness small {{ color: var(--fmi-muted); font-variant-numeric: tabular-nums; }}
 .fmi-dot {{ width: 0.55rem; height: 0.55rem; border-radius: 50%; flex: none;
   background: var(--fmi-muted); }}
 .fmi-dot.live {{ background: var(--fmi-up); animation: fmi-pulse 2s ease-out infinite; }}
