@@ -3,6 +3,57 @@
 # Don't send anonymous usage statistics to Streamlit.
 gatherUsageStats = false
 
-# No [theme] section on purpose: without one, Streamlit follows the light or
-# dark setting of your computer, and the charts follow Streamlit (see
-# dashboard/ui.py current_theme). A custom [theme] pins the app to one look.
+# --------------------------------------------------------------------------- #
+# Design system: the look of Streamlit's own widgets.
+#
+# [theme] holds what is shared by both modes (fonts, corner radius).
+# [theme.light] and [theme.dark] hold the colours for each mode. Because BOTH
+# are defined, Streamlit still follows the light or dark setting of your
+# computer, and the user can switch in the app menu (⋮ > Settings). The
+# charts follow along through dashboard/ui.py current_theme().
+#
+# The hex codes mirror visualization/theme.py (LIGHT and DARK). TOML can't
+# import Python, so tests/test_design.py checks that the two files agree.
+# Change a colour in BOTH places.
+# --------------------------------------------------------------------------- #
+[theme]
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFontWeights = [700, 650, 600]
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 600
+baseRadius = "0.75rem"
+buttonRadius = "0.6rem"
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#4f46e5"
+backgroundColor = "#f6f7fb"
+secondaryBackgroundColor = "#eef0f6"
+textColor = "#1b1f2a"
+borderColor = "#e2e5ee"
+linkColor = "#4f46e5"
+# Streamlit uses green/red for st.metric deltas: same teal/red as the candles.
+greenColor = "#00b894"
+redColor = "#ec4647"
+dataframeHeaderBackgroundColor = "#eef0f6"
+chartCategoricalColors = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]
+
+[theme.light.sidebar]
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#eef0f6"
+
+[theme.dark]
+primaryColor = "#818cf8"
+backgroundColor = "#0b1020"
+secondaryBackgroundColor = "#1a2338"
+textColor = "#e6e9f2"
+borderColor = "#263049"
+linkColor = "#818cf8"
+greenColor = "#00a888"
+redColor = "#eb6263"
+dataframeHeaderBackgroundColor = "#1a2338"
+chartCategoricalColors = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23"]
+
+[theme.dark.sidebar]
+backgroundColor = "#121a2c"
+secondaryBackgroundColor = "#1a2338"

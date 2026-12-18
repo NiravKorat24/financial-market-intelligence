@@ -23,6 +23,8 @@ from dashboard.ui import (
     current_theme,
     display_name,
     load_or_stop,
+    page_header,
+    section,
     settings,
     show_chart,
     valid_ticker_or_stop,
@@ -45,7 +47,9 @@ from visualization.theme import assign_colors
 period, interval, include_incomplete = settings()
 theme = current_theme()
 
-st.title("Compare stocks")
+page_header("Compare stocks",
+            "Put several stocks on the same dates and scale: who grew most, who was "
+            "riskier, and which ones move together.", eyebrow="Comparison")
 left, right = st.columns([3, 1])
 with left:
     chosen = st.multiselect(
@@ -101,20 +105,21 @@ if any(h.includes_incomplete_bar for h in found.values()):
                "until the market closes.")
 
 # ---- Growth and relative performance ------------------------------------------
+section("Growth", "Every stock starts at 100 on the first shared date.")
 show_chart(growth_chart(normalize_prices(prices), colors, theme, benchmark, interval))
 if benchmark and stocks:
     show_chart(relative_performance_chart(relative_performance(prices, benchmark),
                                           colors, benchmark, theme, interval))
 
 # ---- Performance table -------------------------------------------------------
-st.subheader("Performance over the same dates")
+section("Performance over the same dates")
 table = compare_performance(prices, interval, benchmark)
 st.dataframe(format_comparison(table), width="stretch", height="content")
 st.caption("vs benchmark is the gap in total return, in percentage points. "
            "Beta above 1 means the stock tended to move more than NIFTY 50.")
 
 # ---- Correlation -------------------------------------------------------------
-st.subheader("Do they move together?")
+section("Do they move together?")
 returns = returns_table(prices)
 try:
     matrix = correlation_matrix(returns, method)
@@ -145,7 +150,7 @@ else:
     st.info(f"Rolling correlation needs more than {window} bars. Choose a longer period.")
 
 # ---- Trend readings ----------------------------------------------------------
-st.subheader("Trend readings")
+section("Trend readings")
 rows = []
 for symbol in aligned.columns:
     try:

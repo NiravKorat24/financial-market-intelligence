@@ -56,6 +56,9 @@ financial-market-intelligence/
 │   ├── risk_returns.py        #   Drawdown, volatility, return distribution
 │   └── compare.py             #   Growth of 100, correlation, beta
 ├── dashboard/                 # Streamlit glue: cached loaders, sidebar, errors (Phase 5)
+│   ├── data.py                #   Cached data loaders
+│   ├── ui.py                  #   Shared sidebar + design components (page_header, badge, card)
+│   └── style.py               #   Design-system CSS: cards, hover, page transitions
 ├── data/                      # Everything about getting prices
 │   ├── market_data.py         #   Public API: get_price_history(), MarketDataService
 │   ├── providers.py           #   Data sources (YFinanceProvider; add more later)
@@ -93,6 +96,7 @@ financial-market-intelligence/
 │   ├── test_charts.py         # Phase 5 chart structure and colours
 │   ├── test_dashboard.py      # Phase 5 runs every dashboard page (AppTest, live data)
 │   ├── test_dashboard_offline.py # Phase 6 every page on sample data (runs in CI)
+│   ├── test_design.py         # Theme colours in sync, CSS rules, badges
 │   ├── test_sample_provider.py   # Phase 6 sample-data provider
 │   └── test_providers_and_cache.py # Phase 6 Yahoo retries/errors, disk cache
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
@@ -101,8 +105,10 @@ financial-market-intelligence/
 ├── docs/PHASE_4_GUIDE.md      # Comparison, correlation, trend summaries explained
 ├── docs/PHASE_5_GUIDE.md      # Dashboard, charts and live-bar handling explained
 ├── docs/PHASE_6_GUIDE.md      # Testing, CI, coverage and deployment explained
+├── docs/DESIGN_GUIDE.md       # Colours, components and transitions explained
+├── assets/                    # Logo (light, dark, icon)
 ├── .github/workflows/tests.yml # CI: lint + offline tests on every push/PR (Phase 6)
-├── .streamlit/config.toml     # Streamlit settings (usage statistics off)
+├── .streamlit/config.toml     # Streamlit settings + light/dark theme colours
 ├── requirements.txt           # Packages the app needs to run (used by the deploy)
 ├── requirements-dev.txt       # + pytest, pytest-cov, ruff for development
 ├── .coveragerc                # Which folders test coverage measures
@@ -184,7 +190,12 @@ download), **Risk and returns** (metrics, drawdown, rolling volatility, return
 distribution) and **Compare stocks** (growth of 100, ahead/behind NIFTY,
 performance table with beta, correlation heatmap, rolling correlation). The
 sidebar sets period, daily/weekly bars and whether to show today's live bar.
-Charts follow your computer's light or dark mode.
+
+The app has its own design system: indigo accent, teal/red only for up/down,
+navy dark mode, cards with hover lift and gentle page transitions. It follows
+your computer's light or dark mode, and you can switch in ⋮ → Settings. New
+pages get the look by using the components in `dashboard/ui.py`; see
+[docs/DESIGN_GUIDE.md](docs/DESIGN_GUIDE.md).
 
 Every chart is a plain function in `visualization/charts.py`, usable outside
 Streamlit:

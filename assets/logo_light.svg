@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="64" viewBox="0 0 300 64">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6366f1"/>
+      <stop offset="1" stop-color="#00b894"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="4" width="56" height="56" rx="14" fill="url(#g)"/>
+  <polyline points="11,41 22,30 30,37 45,21" fill="none" stroke="#fff" stroke-width="5"
+            stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="45" cy="21" r="3.8" fill="#fff"/>
+  <text x="70" y="42" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif"
+        font-size="29" font-weight="700" fill="#1b1f2a">Market<tspan fill="#5b6475" font-weight="500"> Intel</tspan></text>
+</svg>
