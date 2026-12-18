@@ -183,8 +183,10 @@ TREND_MIN_SIGNALS: int = 3
 POPULAR_TICKERS: tuple[str, ...] = (
     "RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "SBIN", "BHARTIARTL",
     "ITC", "LT", "HINDUNILVR", "AXISBANK", "KOTAKBANK", "MARUTI", "SUNPHARMA",
-    "TATAMOTORS", "WIPRO", "^NSEI",
+    "TMPV", "WIPRO", "^NSEI",
 )
+# Tata Motors demerged in October 2025: TATAMOTORS no longer trades. TMPV is
+# Tata Motors Passenger Vehicles and TMCV is Tata Motors (commercial vehicles).
 DEFAULT_COMPARE_TICKERS: tuple[str, ...] = ("RELIANCE", "TCS", "HDFCBANK", "INFY")
 
 # The comparison page draws one colour per stock; 6 + the benchmark keeps every
@@ -217,3 +219,34 @@ DATA_SOURCE_ENV_VAR: str = "FMI_DATA_SOURCE"
 PERIOD_DAYS: dict[str, int] = {
     "1mo": 31, "3mo": 92, "6mo": 183, "1y": 365, "2y": 730, "5y": 1826, "10y": 3652,
 }
+
+# --------------------------------------------------------------------------- #
+# Stock list: every NSE and BSE stock (stock finder)
+# --------------------------------------------------------------------------- #
+# A list of every listed stock ships with the project (data/stock_list.csv) so
+# the pickers can offer all of them, with no account, key or internet needed.
+# It comes from Yahoo Finance's free stock screener: the same source as the
+# prices, so every symbol in it can be downloaded. Refresh it with
+#   python -m scripts.update_stock_list
+# or the "Refresh list" button on the Find stocks page.
+STOCK_LIST_PATH: Path = PROJECT_ROOT / "data" / "stock_list.csv"
+# A refreshed copy made from the dashboard goes here (not committed to git).
+STOCK_LIST_CACHE_PATH: Path = PROJECT_ROOT / ".cache" / "stock_list.csv"
+
+# Yahoo's exchange codes for the screener, and the name shown in the app.
+STOCK_EXCHANGES: dict[str, str] = {"NSI": "NSE", "BSE": "BSE"}
+
+# Yahoo returns at most 250 rows per screener request, so the list is fetched
+# in pages of this size (NSE needs about 15 requests, BSE about 21).
+SCREENER_PAGE_SIZE: int = 250
+
+# Indices offered next to the stocks (Yahoo symbol -> display name).
+MARKET_INDICES: dict[str, str] = {
+    "^NSEI": "NIFTY 50",
+    "^NSEBANK": "NIFTY Bank",
+    "^CNXIT": "NIFTY IT",
+    "^BSESN": "BSE SENSEX",
+}
+
+# Most rows a stock-finder search shows at once.
+STOCK_SEARCH_LIMIT: int = 50

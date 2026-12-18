@@ -29,6 +29,7 @@ pages = [
             icon=":material/candlestick_chart:"),
     st.Page("pages/risk_returns.py", title="Risk and returns", icon=":material/show_chart:"),
     st.Page("pages/compare.py", title="Compare stocks", icon=":material/compare_arrows:"),
+    st.Page("pages/find_stocks.py", title="Find stocks", icon=":material/search:"),
 ]
 
 navigation = st.navigation(pages)
