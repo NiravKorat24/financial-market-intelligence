@@ -7,16 +7,7 @@ and rule-based trend summaries, presented in a Streamlit dashboard.
 > This is a historical analytics tool. It is **not** a trading bot and it does
 > not predict future prices.
 
-## Status
 
-| Phase | Scope | Status |
-|---|---|---|
-| 1 | Foundation: environment, structure, data collection | ✅ Done |
-| 2 | Returns, volatility, drawdown | ✅ Done |
-| 3 | Technical indicators | ✅ Done |
-| 4 | Comparison, correlation, trend analysis | ✅ Done |
-| 5 | Streamlit dashboard | ✅ Done |
-| 6 | Testing, CI, docs, deployment | ✅ Done |
 
 ## Quick start
 
