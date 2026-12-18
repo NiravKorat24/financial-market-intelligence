@@ -3,7 +3,7 @@
 import streamlit as st
 
 from dashboard.data import load_stocks, refresh_stocks
-from dashboard.ui import DISCLAIMER
+from dashboard.ui import DISCLAIMER, page_header
 from data.exceptions import MarketDataError
 from data.stock_list import search_stocks
 from utils.config import STOCK_SEARCH_LIMIT
@@ -11,11 +11,12 @@ from utils.config import STOCK_SEARCH_LIMIT
 stocks = load_stocks()
 counts = stocks.table["exchange"].value_counts()
 
-st.title("Find stocks")
 as_of = f"updated {stocks.as_of:%d %b %Y}" if stocks.as_of else "date unknown"
-st.write(f"**{counts.get('NSE', 0):,}** NSE stocks, **{counts.get('BSE', 0):,}** stocks "
-         f"listed only on BSE, and **{counts.get('Index', 0)}** indices. "
-         f"List from Yahoo Finance, {as_of}.")
+page_header("Find stocks",
+            f"{counts.get('NSE', 0):,} NSE stocks, {counts.get('BSE', 0):,} stocks listed "
+            f"only on BSE, and {counts.get('Index', 0)} indices. Search by company name "
+            f"or symbol. List from Yahoo Finance, {as_of}.",
+            eyebrow="Stock search")
 
 left, right = st.columns([3, 2])
 with left:
