@@ -54,7 +54,8 @@ financial-market-intelligence/
 │   ├── home.py                #   NIFTY 50 snapshot and links
 │   ├── stock_analysis.py      #   Candlesticks, indicators, trend reading
 │   ├── risk_returns.py        #   Drawdown, volatility, return distribution
-│   └── compare.py             #   Growth of 100, correlation, beta
+│   ├── compare.py             #   Growth of 100, correlation, beta
+│   └── find_stocks.py         #   Search every NSE/BSE stock and open one
 ├── dashboard/                 # Streamlit glue: cached loaders, sidebar, errors (Phase 5)
 │   ├── data.py                #   Cached data loaders
 │   ├── ui.py                  #   Shared sidebar + design components (page_header, badge, card)
@@ -63,6 +64,8 @@ financial-market-intelligence/
 │   ├── market_data.py         #   Public API: get_price_history(), MarketDataService
 │   ├── providers.py           #   Data sources (YFinanceProvider; add more later)
 │   ├── sample_provider.py     #   Made-up prices for offline tests/demos     (Phase 6)
+│   ├── stock_list.py          #   Every NSE + BSE-only stock: load, refresh, search
+│   ├── stock_list.csv         #   The list itself (5,808 stocks, from Yahoo)
 │   ├── data_cleaning.py       #   Cleaning + validation of OHLCV data
 │   ├── cache.py               #   On-disk Parquet cache
 │   └── exceptions.py          #   Data-layer error types
@@ -86,7 +89,8 @@ financial-market-intelligence/
 │   ├── fetch_sample.py        # Manual check: download and describe a ticker
 │   ├── analyze_stock.py       # Manual check: performance summary for a ticker
 │   ├── show_indicators.py     # Manual check: technical indicators for a ticker
-│   └── compare_stocks.py      # Manual check: compare tickers vs NIFTY 50
+│   ├── compare_stocks.py      # Manual check: compare tickers vs NIFTY 50
+│   └── update_stock_list.py   # Re-download data/stock_list.csv from Yahoo
 ├── tests/
 │   ├── test_data_layer.py     # Unit tests (offline) + live tests (network)
 │   ├── test_analysis.py       # Phase 2 analytics tests (offline)
@@ -98,15 +102,20 @@ financial-market-intelligence/
 │   ├── test_dashboard_offline.py # Phase 6 every page on sample data (runs in CI)
 │   ├── test_design.py         # Theme colours in sync, CSS rules, badges
 │   ├── test_sample_provider.py   # Phase 6 sample-data provider
-│   └── test_providers_and_cache.py # Phase 6 Yahoo retries/errors, disk cache
+│   ├── test_providers_and_cache.py # Phase 6 Yahoo retries/errors, disk cache
+│   └── test_stock_list.py     # Stock list: build, save/load, search
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
 ├── docs/PHASE_4_GUIDE.md      # Comparison, correlation, trend summaries explained
 ├── docs/PHASE_5_GUIDE.md      # Dashboard, charts and live-bar handling explained
 ├── docs/PHASE_6_GUIDE.md      # Testing, CI, coverage and deployment explained
+claude/project-thread-3vvr1l
 ├── docs/DESIGN_GUIDE.md       # Colours, components and transitions explained
 ├── assets/                    # Logo (light, dark, icon)
+=======
+├── docs/STOCK_LIST_GUIDE.md   # Every stock: where the list comes from, broker APIs compared
+ claude/project-thread-2kmqnz
 ├── .github/workflows/tests.yml # CI: lint + offline tests on every push/PR (Phase 6)
 ├── .streamlit/config.toml     # Streamlit settings + light/dark theme colours
 ├── requirements.txt           # Packages the app needs to run (used by the deploy)
@@ -184,10 +193,11 @@ uptrend"); every vote keeps its reason. Or run `python -m scripts.compare_stocks
 streamlit run app.py
 ```
 
-Four pages: **Home** (NIFTY 50 snapshot), **Stock analysis** (candlesticks with
+Five pages: **Home** (NIFTY 50 snapshot), **Stock analysis** (candlesticks with
 SMA / Bollinger overlays and volume, RSI, MACD panels, trend reading, data
 download), **Risk and returns** (metrics, drawdown, rolling volatility, return
 distribution) and **Compare stocks** (growth of 100, ahead/behind NIFTY,
+ claude/project-thread-3vvr1l
 performance table with beta, correlation heatmap, rolling correlation). The
 sidebar sets period, daily/weekly bars and whether to show today's live bar.
 
@@ -196,6 +206,14 @@ navy dark mode, cards with hover lift and gentle page transitions. It follows
 your computer's light or dark mode, and you can switch in ⋮ → Settings. New
 pages get the look by using the components in `dashboard/ui.py`; see
 [docs/DESIGN_GUIDE.md](docs/DESIGN_GUIDE.md).
+=======
+performance table with beta, correlation heatmap, rolling correlation) and
+**Find stocks** (search all 3,611 NSE stocks and 2,197 BSE-only stocks by name
+or symbol). Every stock picker offers the full list too: type part of a
+company name, e.g. "tata pow". See [docs/STOCK_LIST_GUIDE.md](docs/STOCK_LIST_GUIDE.md).
+The sidebar sets period, daily/weekly bars and whether to show today's live bar.
+Charts follow your computer's light or dark mode.
+ claude/project-thread-2kmqnz
 
 Every chart is a plain function in `visualization/charts.py`, usable outside
 Streamlit:
@@ -211,7 +229,7 @@ fig.write_html("tcs.html")
 
 ## Testing and CI
 
-- `pytest -m "not network"` runs 219 offline tests in about 10 seconds;
+- `pytest -m "not network"` runs 250 offline tests in about 10 seconds;
   `pytest` adds 12 tests that download live data from Yahoo.
 - The dashboard is tested page by page with Streamlit's `AppTest`. Offline,
   `FMI_DATA_SOURCE=sample` swaps Yahoo for made-up but repeatable prices

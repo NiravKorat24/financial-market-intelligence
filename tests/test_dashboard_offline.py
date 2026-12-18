@@ -22,7 +22,7 @@ from utils.config import DATA_SOURCE_ENV_VAR, PERIODS
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 PAGES = ["pages/home.py", "pages/stock_analysis.py", "pages/risk_returns.py",
-         "pages/compare.py"]
+         "pages/compare.py", "pages/find_stocks.py"]
 
 
 @pytest.fixture(autouse=True)
@@ -96,6 +96,55 @@ def test_unknown_ticker_shows_friendly_error():
 
 def test_compare_page_with_two_stocks_and_no_benchmark():
     at = run_page("pages/compare.py")
-    at.multiselect[0].set_value(["TCS", "INFY"]).run()
+    at.multiselect[0].set_value(["TCS.NS", "INFY.NS"]).run()
     at.toggle[-1].set_value(False).run()
     assert_no_errors(at)
+
+
+# --------------------------------------------------------------------------- #
+# Every stock in the pickers, and the Find stocks page
+# --------------------------------------------------------------------------- #
+def test_stock_picker_offers_the_whole_list():
+    at = run_page("pages/stock_analysis.py")
+    picker = at.selectbox(key="ticker")
+    assert picker.value == "RELIANCE.NS"
+    assert len(picker.options) > 3000
+    assert "RELIANCE · Reliance Industries Limited" in picker.options
+    assert "NIFTY 50" in picker.options
+
+
+def test_stock_picker_accepts_a_symbol_from_session_state():
+    # What the Find stocks page does before switching to the analysis page.
+    at = run_page("pages/stock_analysis.py", ticker="TATAPOWER.NS")
+    assert_no_errors(at)
+    assert at.selectbox(key="ticker").value == "TATAPOWER.NS"
+    assert at.title[0].value == "Stock analysis"
+
+
+def test_find_stocks_search():
+    at = run_page("pages/find_stocks.py")
+    assert_no_errors(at)
+    at.text_input(key="finder_query").set_value("tata power").run()
+    assert_no_errors(at)
+    table = at.dataframe[0].value
+    assert table["Symbol"].iloc[0] == "TATAPOWER.NS"
+
+
+def test_find_stocks_no_match():
+    at = run_page("pages/find_stocks.py")
+    at.text_input(key="finder_query").set_value("qqqzzz").run()
+    assert_no_errors(at)
+    assert at.info and "No stock matches" in at.info[0].value
+
+
+def test_find_stocks_refresh_failure_is_friendly(monkeypatch):
+    import data.stock_list as stock_list
+
+    def offline(*_args):
+        raise ConnectionError("no internet")
+
+    monkeypatch.setattr(stock_list, "yahoo_screener", offline)
+    at = run_page("pages/find_stocks.py")
+    at.button[-1].click().run()
+    assert not at.exception
+    assert at.error and "Could not download the stock list" in at.error[0].value

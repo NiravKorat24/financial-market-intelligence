@@ -14,17 +14,22 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+ claude/project-thread-3vvr1l
 from dashboard.data import data_source
 from dashboard.style import tone_color
+=======
+from dashboard.data import data_source, picker_options
+ claude/project-thread-2kmqnz
 from data.exceptions import MarketDataError
 from data.market_data import PriceHistory
+from data.stock_list import label
 from utils.config import (
     DATA_SOURCE_ENV_VAR,
     DEFAULT_INTERVAL,
     DEFAULT_PERIOD,
     INTERVALS,
+    MARKET_INDICES,
     PERIODS,
-    POPULAR_TICKERS,
 )
 from utils.helpers import normalize_ticker
 from utils.market_hours import is_market_open, last_market_close, now_ist
@@ -95,14 +100,27 @@ def brand_logo() -> None:
 # --------------------------------------------------------------------------- #
 # Inputs
 # --------------------------------------------------------------------------- #
-def ticker_picker(label: str = "Stock", key: str = "ticker",
-                  default: str = "RELIANCE") -> str:
-    """A searchable list of popular NSE stocks that also accepts any symbol typed in."""
-    options = list(POPULAR_TICKERS)
-    choice = st.selectbox(label, options, index=options.index(default), key=key,
-                          accept_new_options=True,
-                          help="Pick from the list or type any NSE symbol, e.g. TATASTEEL. "
-                               "'.NS' is added for you; ^NSEI is NIFTY 50.")
+def ticker_picker(label_text: str = "Stock", key: str = "ticker",
+                  default: str = "RELIANCE.NS") -> str:
+    """
+    A searchable list of every NSE stock (and BSE-only stocks and indices).
+
+    Type part of a name or symbol to filter it, e.g. "tata pow". A symbol that
+    is not in the list can still be typed in and is used as it is.
+    """
+    options, names = picker_options()
+    current = st.session_state.get(key)
+    if current and current not in options:
+        # Set by the Find stocks page or typed in earlier: keep it selectable.
+        options = [current, *options]
+    # The index is only a starting value: once the widget has a value in
+    # session_state, passing it again makes Streamlit show a warning.
+    start = {} if current else {"index": options.index(default)}
+    choice = st.selectbox(label_text, options, key=key, accept_new_options=True,
+                          format_func=lambda s: label(s, names), **start,
+                          help=f"{len(options):,} stocks and indices. Type a company name "
+                               "or symbol to search. '.NS' is added to a typed NSE "
+                               "symbol; BSE symbols end in '.BO'.")
     return valid_ticker_or_stop(choice)
 
 
@@ -116,8 +134,8 @@ def valid_ticker_or_stop(raw: str) -> str:
 
 def display_name(ticker: str) -> str:
     """RELIANCE.NS -> RELIANCE, ^NSEI -> NIFTY 50 (for titles and legends)."""
-    if ticker == "^NSEI":
-        return "NIFTY 50"
+    if ticker in MARKET_INDICES:
+        return MARKET_INDICES[ticker]
     return ticker.removesuffix(".NS")
 
 

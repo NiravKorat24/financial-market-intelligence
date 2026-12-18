@@ -19,10 +19,17 @@ from dashboard.ui import (
 from utils.config import BENCHMARK_TICKER, RETURNS_PRICE_COLUMN
 from visualization.charts import price_area_chart
 
+ claude/project-thread-3vvr1l
 page_header("Financial Market Intelligence",
             "Historical analysis of NSE stocks: price charts with technical indicators, "
             "risk and return statistics, and side-by-side comparisons against NIFTY 50.",
             eyebrow="NSE · market dashboard")
+=======
+st.title("Financial Market Intelligence")
+st.write("Historical analysis of every NSE stock (and BSE-only stocks): price charts "
+         "with technical indicators, risk and return statistics, and side-by-side comparisons "
+         "against NIFTY 50.")
+ claude/project-thread-2kmqnz
 
 period, interval, include_incomplete = settings()
 theme = current_theme()
@@ -60,4 +67,13 @@ with c:
              "Growth of 100, performance table with beta, correlation heatmap "
              "and rolling correlation.")
 
+ claude/project-thread-3vvr1l
+=======
+st.page_link("pages/find_stocks.py", label="Find stocks", icon=":material/search:")
+st.caption("Search all NSE and BSE-only stocks by company name or symbol and open one "
+           "in the analysis pages.")
+
+st.info("Use the sidebar to change the period, switch between daily and weekly bars, "
+        "or include today's live bar during market hours.", icon=":material/tune:")
+ claude/project-thread-2kmqnz
 st.caption(DISCLAIMER + " Data: Yahoo Finance via yfinance (unofficial, may be delayed).")

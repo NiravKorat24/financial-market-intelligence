@@ -18,7 +18,7 @@ from analysis.correlation import (
     rolling_correlation,
 )
 from data.exceptions import MarketDataError
-from dashboard.data import load_indicators, load_many
+from dashboard.data import load_indicators, load_many, picker_options
 from dashboard.ui import (
     current_theme,
     display_name,
@@ -33,7 +33,6 @@ from utils.config import (
     BENCHMARK_TICKER,
     DEFAULT_COMPARE_TICKERS,
     MAX_COMPARE_TICKERS,
-    POPULAR_TICKERS,
     ROLLING_CORRELATION_WINDOW,
 )
 from visualization.charts import (
@@ -42,6 +41,8 @@ from visualization.charts import (
     relative_performance_chart,
     rolling_correlation_chart,
 )
+from data.stock_list import label
+from utils.helpers import normalize_ticker
 from visualization.theme import assign_colors
 
 period, interval, include_incomplete = settings()
@@ -52,12 +53,15 @@ page_header("Compare stocks",
             "riskier, and which ones move together.", eyebrow="Comparison")
 left, right = st.columns([3, 1])
 with left:
+    options, stock_names = picker_options()
     chosen = st.multiselect(
         f"Stocks (up to {MAX_COMPARE_TICKERS})",
-        [t for t in POPULAR_TICKERS if t != BENCHMARK_TICKER],
-        default=list(DEFAULT_COMPARE_TICKERS), max_selections=MAX_COMPARE_TICKERS,
+        [t for t in options if t != BENCHMARK_TICKER],
+        default=[normalize_ticker(t) for t in DEFAULT_COMPARE_TICKERS],
+        max_selections=MAX_COMPARE_TICKERS, format_func=lambda s: label(s, stock_names),
         accept_new_options=True, key="compare_tickers",
-        help="Pick from the list or type any NSE symbol.")
+        help="Type a company name or symbol to search every NSE stock "
+             "(BSE-only stocks end in .BO).")
 with right:
     with_benchmark = st.toggle("Compare with NIFTY 50", value=True)
     method = st.radio("Correlation", ["pearson", "spearman"], horizontal=True,
