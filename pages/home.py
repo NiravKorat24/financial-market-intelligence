@@ -62,9 +62,9 @@ with c:
              "and rolling correlation.")
 d, e, _ = st.columns(3)
 with d:
-    nav_card("pages/find_stocks.py", "Find stocks", ":material/search:",
-             "Search all NSE and BSE-only stocks by company name or symbol and open one "
-             "in the analysis pages.")
+    nav_card("pages/find_stocks.py", "Stock screener", ":material/filter_alt:",
+             "Filter the largest NSE companies by valuation, profitability, debt, growth "
+             "and trend, or search every stock by name.")
 with e:
     nav_card("pages/strategy_lab.py", "Strategy lab", ":material/science:",
              "Test a trading rule (moving averages, RSI, MACD, breakouts) on past "

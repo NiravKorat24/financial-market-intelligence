@@ -126,7 +126,8 @@ def test_find_stocks_search():
     assert_no_errors(at)
     at.text_input(key="finder_query").set_value("tata power").run()
     assert_no_errors(at)
-    table = at.dataframe[0].value
+    # The page has two tables now (screener tab first), so pick the search one.
+    table = next(d for d in at.dataframe if d.key == "finder_table").value
     assert table["Symbol"].iloc[0] == "TATAPOWER.NS"
 
 

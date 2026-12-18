@@ -13,11 +13,14 @@ The functions here return the same objects the analysis modules already use
 """
 
 import os
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import pandas as pd
 import streamlit as st
 
+from analysis.fundamentals import FundamentalReport, analyze
 from analysis.technical import add_indicators
 from analysis.trend import TrendSummary, assess_trend
 from data.fundamental_data import (
@@ -25,7 +28,15 @@ from data.fundamental_data import (
     FundamentalDataService,
     SampleFundamentalsProvider,
 )
+from data.exceptions import MarketDataError
 from data.market_data import MarketDataService, PriceHistory
+from data.market_snapshot import (
+    PricePanel,
+    QuoteSnapshot,
+    SampleSnapshotProvider,
+    fetch_price_panel,
+    fetch_quote_snapshot,
+)
 from data.sample_provider import SampleDataProvider
 from data.stock_list import StockList, load_stock_list, refresh_stock_list
 from utils.config import (
@@ -33,6 +44,7 @@ from utils.config import (
     DATA_SOURCE_ENV_VAR,
     INDICATOR_WARMUP_PERIOD,
     POPULAR_TICKERS,
+    SNAPSHOT_TTL_SECONDS,
 )
 from utils.helpers import normalize_ticker
 
@@ -154,3 +166,86 @@ def picker_options() -> tuple[list[str], dict[str, str]]:
     rest = table.loc[table["exchange"] != "Index", "symbol"].tolist()
     options = list(dict.fromkeys(popular + indices + rest))
     return options, stocks.names()
+
+
+# --------------------------------------------------------------------------- #
+# Many stocks at once (stock screener, market overview)
+# --------------------------------------------------------------------------- #
+# Sample mode makes up quotes for this many of the largest stocks in the list.
+SAMPLE_SNAPSHOT_SIZE = 300
+
+
+@st.cache_data(ttl=SNAPSHOT_TTL_SECONDS, show_spinner=False)
+def load_snapshot() -> QuoteSnapshot:
+    """Quotes for every NSE stock. Raises MarketDataError if Yahoo can't be reached."""
+    if data_source() == "sample":
+        table = load_stocks().table
+        nse = table[table["exchange"] == "NSE"].sort_values(
+            "market_cap", ascending=False, na_position="last", kind="stable")
+        top = nse.head(SAMPLE_SNAPSHOT_SIZE)
+        names = dict(zip(top["symbol"], top["name"], strict=True))
+        return fetch_quote_snapshot(sample=SampleSnapshotProvider(list(top["symbol"]), names))
+    return fetch_quote_snapshot()
+
+
+def refresh_snapshot() -> QuoteSnapshot:
+    """Ask Yahoo again now, ignoring both caches."""
+    load_snapshot.clear()
+    snapshot = fetch_quote_snapshot(force_refresh=True)
+    return snapshot
+
+
+@st.cache_data(ttl=DASHBOARD_CACHE_TTL_SECONDS, show_spinner=False)
+def load_price_panel(symbols: tuple[str, ...], period: str = "1y") -> PricePanel:
+    """A year of finished daily bars for many stocks (batch download + disk cache)."""
+    return fetch_price_panel(list(symbols), period, sample=data_source() == "sample")
+
+
+def _fundamentals_service() -> FundamentalDataService:
+    if data_source() == "sample":
+        return FundamentalDataService(SampleFundamentalsProvider())
+    return FundamentalDataService()
+
+
+@st.cache_data(ttl=DASHBOARD_CACHE_TTL_SECONDS, show_spinner=False)
+def cached_reports(symbols: tuple[str, ...], version: int = 0) -> dict[str, FundamentalReport]:
+    """
+    Fundamental reports for the symbols whose financials are already on disk.
+    No network. In sample mode every symbol gets a made-up (synthetic) report.
+    `version` changes after new financials are downloaded, so this re-reads.
+    """
+    service = _fundamentals_service()
+    reports = {}
+    for symbol in symbols:
+        try:
+            f = (service.get(symbol) if data_source() == "sample"
+                 else service.get_cached(symbol))
+        except MarketDataError:
+            continue
+        if f is not None:
+            reports[symbol] = analyze(f)
+    return reports
+
+
+def fetch_financials(symbols: list[str], progress: Callable[[float, str], None] | None = None,
+                     pause_seconds: float = 0.3) -> tuple[list[str], dict[str, str]]:
+    """
+    Download and cache financials for each symbol, one at a time with a short
+    pause (Yahoo rate-limits fast bursts). Returns (loaded, {symbol: error}).
+    """
+    service = _fundamentals_service()
+    loaded, errors = [], {}
+    for i, symbol in enumerate(symbols):
+        if progress:
+            progress(i / max(len(symbols), 1), symbol)
+        try:
+            service.get(symbol)
+            loaded.append(symbol)
+        except MarketDataError as exc:
+            errors[symbol] = str(exc)
+        if pause_seconds and i < len(symbols) - 1:
+            time.sleep(pause_seconds)
+    if progress:
+        progress(1.0, "")
+    load_fundamentals.clear()
+    return loaded, errors
