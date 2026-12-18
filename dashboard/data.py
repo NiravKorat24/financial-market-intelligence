@@ -22,11 +22,14 @@ from analysis.technical import add_indicators
 from analysis.trend import TrendSummary, assess_trend
 from data.market_data import MarketDataService, PriceHistory
 from data.sample_provider import SampleDataProvider
+from data.stock_list import StockList, load_stock_list, refresh_stock_list
 from utils.config import (
     DASHBOARD_CACHE_TTL_SECONDS,
     DATA_SOURCE_ENV_VAR,
     INDICATOR_WARMUP_PERIOD,
+    POPULAR_TICKERS,
 )
+from utils.helpers import normalize_ticker
 
 
 def data_source() -> str:
@@ -88,3 +91,39 @@ def load_indicators(ticker: str, period: str, interval: str,
     long = load_history(ticker, warmup, interval, include_incomplete)
     full = add_indicators(long.data)
     return IndicatorView(visible_rows(full, view.start), assess_trend(full, long.ticker), warmup)
+
+
+# --------------------------------------------------------------------------- #
+# The list of every stock (pickers and the Find stocks page)
+# --------------------------------------------------------------------------- #
+@st.cache_data(show_spinner=False)
+def load_stocks() -> StockList:
+    """Every NSE stock plus BSE-only stocks, read from disk once per app."""
+    return load_stock_list()
+
+
+def refresh_stocks() -> StockList:
+    """Download a fresh list from Yahoo and make every page use it."""
+    stocks = refresh_stock_list()
+    load_stocks.clear()
+    picker_options.clear()
+    return stocks
+
+
+@st.cache_data(show_spinner=False)
+def picker_options() -> tuple[list[str], dict[str, str]]:
+    """
+    (symbols in picker order, symbol -> company name).
+
+    Order: the popular stocks first, then the indices, then everything else
+    from the largest company to the smallest, so the most likely choices are
+    at the top before you type anything.
+    """
+    stocks = load_stocks()
+    popular = [normalize_ticker(t) for t in POPULAR_TICKERS]
+    table = stocks.table.sort_values("market_cap", ascending=False, na_position="last",
+                                     kind="stable")
+    indices = table.loc[table["exchange"] == "Index", "symbol"].tolist()
+    rest = table.loc[table["exchange"] != "Index", "symbol"].tolist()
+    options = list(dict.fromkeys(popular + indices + rest))
+    return options, stocks.names()

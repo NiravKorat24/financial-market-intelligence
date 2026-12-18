@@ -8,8 +8,9 @@ from dashboard.ui import DISCLAIMER, data_notes, load_or_stop, settings
 from utils.config import BENCHMARK_TICKER, RETURNS_PRICE_COLUMN
 
 st.title("Financial Market Intelligence")
-st.write("Historical analysis of NSE stocks: price charts with technical indicators, "
-         "risk and return statistics, and side-by-side comparisons against NIFTY 50.")
+st.write("Historical analysis of every NSE stock (and BSE-only stocks): price charts "
+         "with technical indicators, risk and return statistics, and side-by-side comparisons "
+         "against NIFTY 50.")
 
 period, interval, include_incomplete = settings()
 nifty = load_or_stop(lambda: load_history(BENCHMARK_TICKER, period, interval,
@@ -44,6 +45,10 @@ with c:
                  icon=":material/compare_arrows:")
     st.caption("Growth of 100, performance table with beta, correlation heatmap "
                "and rolling correlation.")
+
+st.page_link("pages/find_stocks.py", label="Find stocks", icon=":material/search:")
+st.caption("Search all NSE and BSE-only stocks by company name or symbol and open one "
+           "in the analysis pages.")
 
 st.info("Use the sidebar to change the period, switch between daily and weekly bars, "
         "or include today's live bar during market hours.", icon=":material/tune:")
