@@ -37,7 +37,7 @@ from utils.config import (
     RSI_PERIOD,
     SMA_WINDOWS,
 )
-from visualization.theme import LIGHT, Theme
+from visualization.theme import FONT_FAMILY, LIGHT, Theme
 
 PANELS = ("volume", "rsi", "macd")
 _PANEL_TITLES = {
@@ -80,16 +80,19 @@ def _style(fig: go.Figure, theme: Theme, title: str | None, height: int,
            hovermode: str = "x unified") -> go.Figure:
     """Apply the shared look: transparent background, hairline grid, legend on top."""
     fig.update_layout(
-        title=dict(text=title, x=0, xanchor="left", font=dict(size=16)) if title else None,
+        title=dict(text=title, x=0, xanchor="left",
+                   font=dict(size=15, color=theme.text, weight=600)) if title else None,
         height=height,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color=theme.text, size=12),
+        font=dict(family=FONT_FAMILY, color=theme.text, size=12),
         margin=dict(l=64, r=64, t=56 if title else 24, b=40),
         hovermode=hovermode,
         legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="right", x=1,
                     bgcolor="rgba(0,0,0,0)", font=dict(color=theme.text)),
-        hoverlabel=dict(font=dict(size=12)),
+        # Tooltips styled like the app's cards instead of Plotly's default.
+        hoverlabel=dict(bgcolor=theme.surface, bordercolor=theme.border,
+                        font=dict(family=FONT_FAMILY, size=12, color=theme.text)),
     )
     axis = dict(gridcolor=theme.grid, gridwidth=1, zeroline=False, showline=True,
                 automargin=True,
@@ -266,10 +269,13 @@ def rolling_volatility_chart(volatility: pd.Series, theme: Theme = LIGHT,
                                line=dict(color=theme.series[0], width=_LINE),
                                hovertemplate="%{y:.1%}<extra></extra>"))
     if average is not None:
-        fig.add_hline(y=average, line=dict(color=theme.neutral, width=_THIN),
-                      annotation_text=f"Whole period {average:.1%}",
-                      annotation_position="top right",
-                      annotation_font=dict(size=11, color=theme.text_secondary))
+        fig.add_hline(y=average, line=dict(color=theme.neutral, width=_THIN, dash="dash"))
+        # The label goes above the plot (top right, on the title line) rather
+        # than on the line itself, where the volatility curve can run through it.
+        fig.add_annotation(text=f"Dashed line: whole period {average:.1%}", xref="paper",
+                           yref="paper", x=1, y=1, xanchor="right", yanchor="bottom",
+                           showarrow=False,
+                           font=dict(size=11, color=theme.text_secondary))
     _style(fig, theme, title, height)
     fig.update_xaxes(rangebreaks=_date_breaks(volatility.index, interval))
     fig.update_yaxes(tickformat=".0%", rangemode="tozero")
@@ -296,6 +302,34 @@ def returns_histogram(returns: pd.Series, theme: Theme = LIGHT, interval: str = 
 # --------------------------------------------------------------------------- #
 # Several stocks
 # --------------------------------------------------------------------------- #
+def price_area_chart(prices: pd.Series, name: str, theme: Theme = LIGHT,
+                     interval: str = "1d", height: int = 300) -> go.Figure:
+    """
+    A compact price line with a soft fill, for overview cards (the Home page).
+
+    The colour says the direction over the whole period: teal if the last
+    price is at or above the first, red if below. The dotted grey line marks
+    the starting price, so "above the line" means "up since the start".
+    """
+    prices = prices.dropna()
+    if prices.empty:
+        raise ValueError("No prices to draw.")
+    rising = prices.iloc[-1] >= prices.iloc[0]
+    color = theme.up if rising else theme.down
+    fig = go.Figure(go.Scatter(
+        x=prices.index, y=prices.values, name=name, mode="lines",
+        line=dict(color=color, width=_LINE), fill="tozeroy",
+        fillcolor=_alpha(color, 0.10), hovertemplate="%{y:,.2f}<extra></extra>"))
+    fig.add_hline(y=float(prices.iloc[0]),
+                  line=dict(color=theme.neutral, width=_THIN, dash="dot"))
+    _style(fig, theme, None, height, hovermode="x")
+    pad = (prices.max() - prices.min()) * 0.08 or prices.max() * 0.01
+    fig.update_yaxes(range=[prices.min() - pad, prices.max() + pad], tickformat=",.0f")
+    fig.update_xaxes(rangebreaks=_date_breaks(prices.index, interval), showline=False)
+    fig.update_layout(showlegend=False, margin=dict(l=56, r=24, t=16, b=32))
+    return fig
+
+
 def growth_chart(normalized: pd.DataFrame, colors: dict[str, str], theme: Theme = LIGHT,
                  benchmark: str | None = None, interval: str = "1d",
                  title: str | None = None, height: int = 440) -> go.Figure:

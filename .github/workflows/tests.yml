@@ -1,0 +1,36 @@
+# Continuous integration: GitHub runs this on every push and pull request.
+# A green tick on the PR means lint passed and every offline test passed on
+# each Python version below. A red cross means something broke: click it to
+# see which step failed.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    env:
+      # The dashboard tests use made-up prices, never Yahoo.
+      FMI_DATA_SOURCE: sample
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Tests (offline only) with coverage
+        # Network tests are skipped: Yahoo often blocks cloud servers, and a
+        # test that fails because Yahoo is down tells us nothing about our code.
+        run: pytest -m "not network" --cov --cov-report=term --cov-fail-under=90

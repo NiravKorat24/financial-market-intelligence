@@ -11,6 +11,8 @@ from dashboard.ui import (
     data_notes,
     display_name,
     load_or_stop,
+    page_header,
+    section,
     settings,
     show_chart,
     ticker_picker,
@@ -21,7 +23,9 @@ from visualization.charts import drawdown_chart, returns_histogram, rolling_vola
 period, interval, include_incomplete = settings()
 theme = current_theme()
 
-st.title("Risk and returns")
+page_header("Risk and returns",
+            "How much a stock returned, how bumpy the ride was, and how deep its "
+            "worst fall went.", eyebrow="Performance")
 ticker = ticker_picker(key="risk_ticker")
 history = load_or_stop(lambda: load_history(ticker, period, interval, include_incomplete),
                        display_name(ticker))
@@ -45,6 +49,8 @@ cols[3].metric("Sharpe ratio", f"{summary.sharpe_ratio:.2f}",
 cols[4].metric("Max drawdown", f"{summary.max_drawdown.depth:.2%}", border=True)
 data_notes(history)
 
+section("How the ride felt", "Drawdowns show the fall from the latest peak; "
+        "volatility and the return spread show how jumpy the prices were.")
 show_chart(drawdown_chart(drawdown_series(prices)["Drawdown"], theme, interval))
 
 left, right = st.columns(2)
@@ -60,7 +66,7 @@ with left:
 with right:
     show_chart(returns_histogram(returns, theme, interval))
 
-st.subheader("All metrics")
-st.dataframe(summary.to_frame(), width="stretch")
+section("All metrics")
+st.dataframe(summary.to_frame(), width="stretch", height="content")
 st.caption("Returns use Adj Close (adjusted for dividends and splits). "
            "Sharpe ratio uses the risk-free rate set in utils/config.py.")

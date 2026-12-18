@@ -18,3 +18,7 @@ venv/
 .vscode/
 .idea/
 .DS_Store
+
+# Test coverage output
+.coverage
+htmlcov/

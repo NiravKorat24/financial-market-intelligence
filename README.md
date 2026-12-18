@@ -16,11 +16,11 @@ and rule-based trend summaries, presented in a Streamlit dashboard.
 | 3 | Technical indicators | ✅ Done |
 | 4 | Comparison, correlation, trend analysis | ✅ Done |
 | 5 | Streamlit dashboard | ✅ Done |
-| 6 | Testing, docs, deployment | ⏳ Next |
+| 6 | Testing, CI, docs, deployment | ✅ Done |
 
 ## Quick start
 
-Requires **Python 3.10 or newer** (developed on 3.13).
+Requires **Python 3.11 or newer** (CI tests 3.12 and 3.13).
 
 ```bash
 # 1. Create and activate a virtual environment
@@ -28,13 +28,14 @@ python -m venv .venv
 source .venv/bin/activate          # macOS / Linux
 # .venv\Scripts\activate           # Windows (PowerShell or cmd)
 
-# 2. Install dependencies
+# 2. Install dependencies (app + test and lint tools)
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
-# 3. Run the tests (offline tests only, then everything)
+# 3. Run the tests (offline tests only, then everything, then with coverage)
 pytest -m "not network"
 pytest
+pytest -m "not network" --cov
 
 # 4. Start the dashboard (opens http://localhost:8501; Ctrl+C to stop)
 streamlit run app.py
@@ -54,11 +55,21 @@ financial-market-intelligence/
 │   ├── stock_analysis.py      #   Candlesticks, indicators, trend reading
 │   ├── risk_returns.py        #   Drawdown, volatility, return distribution
 │   ├── compare.py             #   Growth of 100, correlation, beta
+ claude/project-thread-2kmqnz
+│   └── find_stocks.py         #   Search every NSE/BSE stock and open one
+=======
 │   └── strategy_lab.py        #   Backtest a trading rule vs buy and hold (Strategy lab)
+ main
 ├── dashboard/                 # Streamlit glue: cached loaders, sidebar, errors (Phase 5)
+│   ├── data.py                #   Cached data loaders
+│   ├── ui.py                  #   Shared sidebar + design components (page_header, badge, card)
+│   └── style.py               #   Design-system CSS: cards, hover, page transitions
 ├── data/                      # Everything about getting prices
 │   ├── market_data.py         #   Public API: get_price_history(), MarketDataService
 │   ├── providers.py           #   Data sources (YFinanceProvider; add more later)
+│   ├── sample_provider.py     #   Made-up prices for offline tests/demos     (Phase 6)
+│   ├── stock_list.py          #   Every NSE + BSE-only stock: load, refresh, search
+│   ├── stock_list.csv         #   The list itself (5,808 stocks, from Yahoo)
 │   ├── data_cleaning.py       #   Cleaning + validation of OHLCV data
 │   ├── cache.py               #   On-disk Parquet cache
 │   └── exceptions.py          #   Data-layer error types
@@ -84,7 +95,8 @@ financial-market-intelligence/
 │   ├── fetch_sample.py        # Manual check: download and describe a ticker
 │   ├── analyze_stock.py       # Manual check: performance summary for a ticker
 │   ├── show_indicators.py     # Manual check: technical indicators for a ticker
-│   └── compare_stocks.py      # Manual check: compare tickers vs NIFTY 50
+│   ├── compare_stocks.py      # Manual check: compare tickers vs NIFTY 50
+│   └── update_stock_list.py   # Re-download data/stock_list.csv from Yahoo
 ├── tests/
 │   ├── test_data_layer.py     # Unit tests (offline) + live tests (network)
 │   ├── test_analysis.py       # Phase 2 analytics tests (offline)
@@ -92,14 +104,29 @@ financial-market-intelligence/
 │   ├── test_comparison.py     # Phase 4 comparison/correlation/trend tests
 │   ├── test_market_hours.py   # Phase 5 live-bar handling and cache expiry
 │   ├── test_charts.py         # Phase 5 chart structure and colours
-│   └── test_dashboard.py      # Phase 5 runs every dashboard page (AppTest)
+│   ├── test_dashboard.py      # Phase 5 runs every dashboard page (AppTest, live data)
+│   ├── test_dashboard_offline.py # Phase 6 every page on sample data (runs in CI)
+│   ├── test_design.py         # Theme colours in sync, CSS rules, badges
+│   ├── test_sample_provider.py   # Phase 6 sample-data provider
+│   ├── test_providers_and_cache.py # Phase 6 Yahoo retries/errors, disk cache
+│   └── test_stock_list.py     # Stock list: build, save/load, search
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
 ├── docs/PHASE_4_GUIDE.md      # Comparison, correlation, trend summaries explained
 ├── docs/PHASE_5_GUIDE.md      # Dashboard, charts and live-bar handling explained
-├── .streamlit/config.toml     # Streamlit settings (usage statistics off)
-├── requirements.txt
+├── docs/PHASE_6_GUIDE.md      # Testing, CI, coverage and deployment explained
+claude/project-thread-3vvr1l
+├── docs/DESIGN_GUIDE.md       # Colours, components and transitions explained
+├── assets/                    # Logo (light, dark, icon)
+=======
+├── docs/STOCK_LIST_GUIDE.md   # Every stock: where the list comes from, broker APIs compared
+ claude/project-thread-2kmqnz
+├── .github/workflows/tests.yml # CI: lint + offline tests on every push/PR (Phase 6)
+├── .streamlit/config.toml     # Streamlit settings + light/dark theme colours
+├── requirements.txt           # Packages the app needs to run (used by the deploy)
+├── requirements-dev.txt       # + pytest, pytest-cov, ruff for development
+├── .coveragerc                # Which folders test coverage measures
 ├── pytest.ini / ruff.toml     # Test and lint settings
 └── .gitignore
 ```
@@ -172,13 +199,27 @@ uptrend"); every vote keeps its reason. Or run `python -m scripts.compare_stocks
 streamlit run app.py
 ```
 
-Four pages: **Home** (NIFTY 50 snapshot), **Stock analysis** (candlesticks with
+Five pages: **Home** (NIFTY 50 snapshot), **Stock analysis** (candlesticks with
 SMA / Bollinger overlays and volume, RSI, MACD panels, trend reading, data
 download), **Risk and returns** (metrics, drawdown, rolling volatility, return
 distribution) and **Compare stocks** (growth of 100, ahead/behind NIFTY,
+ claude/project-thread-3vvr1l
 performance table with beta, correlation heatmap, rolling correlation). The
 sidebar sets period, daily/weekly bars and whether to show today's live bar.
+
+The app has its own design system: indigo accent, teal/red only for up/down,
+navy dark mode, cards with hover lift and gentle page transitions. It follows
+your computer's light or dark mode, and you can switch in ⋮ → Settings. New
+pages get the look by using the components in `dashboard/ui.py`; see
+[docs/DESIGN_GUIDE.md](docs/DESIGN_GUIDE.md).
+=======
+performance table with beta, correlation heatmap, rolling correlation) and
+**Find stocks** (search all 3,611 NSE stocks and 2,197 BSE-only stocks by name
+or symbol). Every stock picker offers the full list too: type part of a
+company name, e.g. "tata pow". See [docs/STOCK_LIST_GUIDE.md](docs/STOCK_LIST_GUIDE.md).
+The sidebar sets period, daily/weekly bars and whether to show today's live bar.
 Charts follow your computer's light or dark mode.
+ claude/project-thread-2kmqnz
 
 Every chart is a plain function in `visualization/charts.py`, usable outside
 Streamlit:
@@ -191,6 +232,29 @@ from visualization.charts import price_chart
 fig = price_chart(add_indicators(get_price_history("TCS", "2y").data), "TCS")
 fig.write_html("tcs.html")
 ```
+
+## Testing and CI
+
+- `pytest -m "not network"` runs 250 offline tests in about 10 seconds;
+  `pytest` adds 12 tests that download live data from Yahoo.
+- The dashboard is tested page by page with Streamlit's `AppTest`. Offline,
+  `FMI_DATA_SOURCE=sample` swaps Yahoo for made-up but repeatable prices
+  (`data/sample_provider.py`), so these tests never depend on the network.
+- GitHub Actions (`.github/workflows/tests.yml`) runs ruff and the offline tests
+  on Python 3.12 and 3.13 for every push to `main` and every pull request, and
+  fails if coverage drops below 90% (it is 96% now).
+
+## Deployment
+
+The dashboard deploys to **Streamlit Community Cloud** (free) straight from this
+repository: create an app, pick this repo, branch `main`, main file `app.py`,
+and Python 3.12 or 3.13 under Advanced settings. Step-by-step instructions,
+including what to do if Yahoo blocks the cloud server, are in
+[docs/PHASE_6_GUIDE.md](docs/PHASE_6_GUIDE.md#7-deploy-to-streamlit-community-cloud).
+
+To try the app without internet: `FMI_DATA_SOURCE=sample streamlit run app.py`
+(PowerShell: `$env:FMI_DATA_SOURCE="sample"; streamlit run app.py`). A sidebar
+notice says when sample data is on.
 
 ## Data notes
 
