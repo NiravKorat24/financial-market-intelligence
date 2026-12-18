@@ -12,9 +12,11 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from dashboard.data import data_source
 from data.exceptions import MarketDataError
 from data.market_data import PriceHistory
 from utils.config import (
+    DATA_SOURCE_ENV_VAR,
     DEFAULT_INTERVAL,
     DEFAULT_PERIOD,
     INTERVALS,
@@ -53,6 +55,9 @@ def sidebar_settings() -> None:
                   help="During market hours (09:15 to 15:30 IST) today's bar is still "
                        "forming. It is left out by default so every bar is final.")
         market_status()
+        if data_source() == "sample":
+            st.warning("Sample data mode: these prices are made up "
+                       f"({DATA_SOURCE_ENV_VAR}=sample), not real market data.")
         st.caption(DISCLAIMER)
 
 

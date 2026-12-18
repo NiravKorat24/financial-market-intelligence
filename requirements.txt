@@ -1,3 +1,7 @@
+# Packages the app needs to RUN. Streamlit Community Cloud installs exactly
+# this file, so keep it to runtime packages only (dev tools are in
+# requirements-dev.txt).
+
 # Core analytics
 pandas>=2.2
 numpy>=1.26
@@ -5,10 +9,6 @@ numpy>=1.26
 yfinance>=0.2.54
 # Parquet cache storage
 pyarrow>=15.0
-# Dashboard and charts (used from Phase 5)
-streamlit>=1.40
+# Dashboard and charts
+streamlit>=1.52
 plotly>=5.24
-# Testing
-pytest>=8.0
-# Linting (PEP 8 checks)
-ruff>=0.6

@@ -61,6 +61,6 @@ with right:
     show_chart(returns_histogram(returns, theme, interval))
 
 st.subheader("All metrics")
-st.dataframe(summary.to_frame(), width="stretch")
+st.dataframe(summary.to_frame(), width="stretch", height="content")
 st.caption("Returns use Adj Close (adjusted for dividends and splits). "
            "Sharpe ratio uses the risk-free rate set in utils/config.py.")

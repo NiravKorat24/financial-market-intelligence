@@ -109,7 +109,7 @@ if benchmark and stocks:
 # ---- Performance table -------------------------------------------------------
 st.subheader("Performance over the same dates")
 table = compare_performance(prices, interval, benchmark)
-st.dataframe(format_comparison(table), width="stretch")
+st.dataframe(format_comparison(table), width="stretch", height="content")
 st.caption("vs benchmark is the gap in total return, in percentage points. "
            "Beta above 1 means the stock tended to move more than NIFTY 50.")
 

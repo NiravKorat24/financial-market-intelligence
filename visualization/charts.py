@@ -266,10 +266,13 @@ def rolling_volatility_chart(volatility: pd.Series, theme: Theme = LIGHT,
                                line=dict(color=theme.series[0], width=_LINE),
                                hovertemplate="%{y:.1%}<extra></extra>"))
     if average is not None:
-        fig.add_hline(y=average, line=dict(color=theme.neutral, width=_THIN),
-                      annotation_text=f"Whole period {average:.1%}",
-                      annotation_position="top right",
-                      annotation_font=dict(size=11, color=theme.text_secondary))
+        fig.add_hline(y=average, line=dict(color=theme.neutral, width=_THIN, dash="dash"))
+        # The label goes above the plot (top right, on the title line) rather
+        # than on the line itself, where the volatility curve can run through it.
+        fig.add_annotation(text=f"Dashed line: whole period {average:.1%}", xref="paper",
+                           yref="paper", x=1, y=1, xanchor="right", yanchor="bottom",
+                           showarrow=False,
+                           font=dict(size=11, color=theme.text_secondary))
     _style(fig, theme, title, height)
     fig.update_xaxes(rangebreaks=_date_breaks(volatility.index, interval))
     fig.update_yaxes(tickformat=".0%", rangemode="tozero")

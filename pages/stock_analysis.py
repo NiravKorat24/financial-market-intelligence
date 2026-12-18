@@ -77,13 +77,13 @@ st.caption(f"Indicators use Close and were computed on {view.warmup_period} of h
 trend_tab, snapshot_tab, data_tab = st.tabs(["Trend reading", "Indicator snapshot", "Data"])
 with trend_tab:
     st.write(trend.narrative())
-    st.dataframe(trend.to_frame(), width="stretch")
+    st.dataframe(trend.to_frame(), width="stretch", height="content")
     st.caption("Each signal votes +1, 0 or -1; the score is their average. "
                "A description of past prices, not a forecast.")
 with snapshot_tab:
     # The snapshot is computed on the long history, so every indicator has a value.
     long = load_history(ticker, view.warmup_period, interval, include_incomplete)
-    st.dataframe(technical_snapshot(long).to_frame(), width="stretch")
+    st.dataframe(technical_snapshot(long).to_frame(), width="stretch", height="content")
 with data_tab:
     st.dataframe(table.sort_index(ascending=False).round(2), width="stretch", height=360)
     download_button(table, f"{name}_{period}_{interval}_indicators.csv")

@@ -12,6 +12,7 @@ The functions here return the same objects the analysis modules already use
 (PriceHistory, DataFrames), so the pages stay short.
 """
 
+import os
 from dataclasses import dataclass
 
 import pandas as pd
@@ -20,12 +21,27 @@ import streamlit as st
 from analysis.technical import add_indicators
 from analysis.trend import TrendSummary, assess_trend
 from data.market_data import MarketDataService, PriceHistory
-from utils.config import DASHBOARD_CACHE_TTL_SECONDS, INDICATOR_WARMUP_PERIOD
+from data.sample_provider import SampleDataProvider
+from utils.config import (
+    DASHBOARD_CACHE_TTL_SECONDS,
+    DATA_SOURCE_ENV_VAR,
+    INDICATOR_WARMUP_PERIOD,
+)
+
+
+def data_source() -> str:
+    """'sample' when FMI_DATA_SOURCE=sample is set, otherwise 'yahoo'."""
+    value = os.environ.get(DATA_SOURCE_ENV_VAR, "yahoo").strip().lower()
+    return "sample" if value == "sample" else "yahoo"
 
 
 @st.cache_resource
-def _service() -> MarketDataService:
+def _service(source: str = "yahoo") -> MarketDataService:
     """One shared data service (and Yahoo connection) for the whole app."""
+    if source == "sample":
+        # Made-up prices, never written to the disk cache so they can't be
+        # mistaken for real data later.
+        return MarketDataService(provider=SampleDataProvider(), use_cache=False)
     return MarketDataService()
 
 
@@ -33,7 +49,7 @@ def _service() -> MarketDataService:
 def load_history(ticker: str, period: str, interval: str,
                  include_incomplete: bool = False) -> PriceHistory:
     """One stock's clean price history. Raises MarketDataError on failure."""
-    return _service().get_price_history(ticker, period, interval,
+    return _service(data_source()).get_price_history(ticker, period, interval,
                                         include_incomplete=include_incomplete)
 
 
@@ -42,7 +58,7 @@ def load_many(tickers: tuple[str, ...], period: str, interval: str,
               include_incomplete: bool = False
               ) -> tuple[dict[str, PriceHistory], dict[str, str]]:
     """Several stocks; a bad ticker goes into the errors dict instead of failing."""
-    return _service().get_multiple(list(tickers), period, interval,
+    return _service(data_source()).get_multiple(list(tickers), period, interval,
                                    include_incomplete=include_incomplete)
 
 

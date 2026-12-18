@@ -16,11 +16,11 @@ and rule-based trend summaries, presented in a Streamlit dashboard.
 | 3 | Technical indicators | ✅ Done |
 | 4 | Comparison, correlation, trend analysis | ✅ Done |
 | 5 | Streamlit dashboard | ✅ Done |
-| 6 | Testing, docs, deployment | ⏳ Next |
+| 6 | Testing, CI, docs, deployment | ✅ Done |
 
 ## Quick start
 
-Requires **Python 3.10 or newer** (developed on 3.13).
+Requires **Python 3.11 or newer** (CI tests 3.12 and 3.13).
 
 ```bash
 # 1. Create and activate a virtual environment
@@ -28,13 +28,14 @@ python -m venv .venv
 source .venv/bin/activate          # macOS / Linux
 # .venv\Scripts\activate           # Windows (PowerShell or cmd)
 
-# 2. Install dependencies
+# 2. Install dependencies (app + test and lint tools)
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
-# 3. Run the tests (offline tests only, then everything)
+# 3. Run the tests (offline tests only, then everything, then with coverage)
 pytest -m "not network"
 pytest
+pytest -m "not network" --cov
 
 # 4. Start the dashboard (opens http://localhost:8501; Ctrl+C to stop)
 streamlit run app.py
@@ -58,6 +59,7 @@ financial-market-intelligence/
 ├── data/                      # Everything about getting prices
 │   ├── market_data.py         #   Public API: get_price_history(), MarketDataService
 │   ├── providers.py           #   Data sources (YFinanceProvider; add more later)
+│   ├── sample_provider.py     #   Made-up prices for offline tests/demos     (Phase 6)
 │   ├── data_cleaning.py       #   Cleaning + validation of OHLCV data
 │   ├── cache.py               #   On-disk Parquet cache
 │   └── exceptions.py          #   Data-layer error types
@@ -89,14 +91,21 @@ financial-market-intelligence/
 │   ├── test_comparison.py     # Phase 4 comparison/correlation/trend tests
 │   ├── test_market_hours.py   # Phase 5 live-bar handling and cache expiry
 │   ├── test_charts.py         # Phase 5 chart structure and colours
-│   └── test_dashboard.py      # Phase 5 runs every dashboard page (AppTest)
+│   ├── test_dashboard.py      # Phase 5 runs every dashboard page (AppTest, live data)
+│   ├── test_dashboard_offline.py # Phase 6 every page on sample data (runs in CI)
+│   ├── test_sample_provider.py   # Phase 6 sample-data provider
+│   └── test_providers_and_cache.py # Phase 6 Yahoo retries/errors, disk cache
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
 ├── docs/PHASE_4_GUIDE.md      # Comparison, correlation, trend summaries explained
 ├── docs/PHASE_5_GUIDE.md      # Dashboard, charts and live-bar handling explained
+├── docs/PHASE_6_GUIDE.md      # Testing, CI, coverage and deployment explained
+├── .github/workflows/tests.yml # CI: lint + offline tests on every push/PR (Phase 6)
 ├── .streamlit/config.toml     # Streamlit settings (usage statistics off)
-├── requirements.txt
+├── requirements.txt           # Packages the app needs to run (used by the deploy)
+├── requirements-dev.txt       # + pytest, pytest-cov, ruff for development
+├── .coveragerc                # Which folders test coverage measures
 ├── pytest.ini / ruff.toml     # Test and lint settings
 └── .gitignore
 ```
@@ -188,6 +197,29 @@ from visualization.charts import price_chart
 fig = price_chart(add_indicators(get_price_history("TCS", "2y").data), "TCS")
 fig.write_html("tcs.html")
 ```
+
+## Testing and CI
+
+- `pytest -m "not network"` runs 219 offline tests in about 10 seconds;
+  `pytest` adds 12 tests that download live data from Yahoo.
+- The dashboard is tested page by page with Streamlit's `AppTest`. Offline,
+  `FMI_DATA_SOURCE=sample` swaps Yahoo for made-up but repeatable prices
+  (`data/sample_provider.py`), so these tests never depend on the network.
+- GitHub Actions (`.github/workflows/tests.yml`) runs ruff and the offline tests
+  on Python 3.12 and 3.13 for every push to `main` and every pull request, and
+  fails if coverage drops below 90% (it is 96% now).
+
+## Deployment
+
+The dashboard deploys to **Streamlit Community Cloud** (free) straight from this
+repository: create an app, pick this repo, branch `main`, main file `app.py`,
+and Python 3.12 or 3.13 under Advanced settings. Step-by-step instructions,
+including what to do if Yahoo blocks the cloud server, are in
+[docs/PHASE_6_GUIDE.md](docs/PHASE_6_GUIDE.md#7-deploy-to-streamlit-community-cloud).
+
+To try the app without internet: `FMI_DATA_SOURCE=sample streamlit run app.py`
+(PowerShell: `$env:FMI_DATA_SOURCE="sample"; streamlit run app.py`). A sidebar
+notice says when sample data is on.
 
 ## Data notes
 

@@ -202,3 +202,18 @@ INDICATOR_WARMUP_PERIOD: dict[str, dict[str, str]] = {
 # How long Streamlit keeps a downloaded result in memory (seconds). The disk
 # cache in data/cache.py sits underneath this.
 DASHBOARD_CACHE_TTL_SECONDS: int = 15 * 60
+
+# --------------------------------------------------------------------------- #
+# Data source (Phase 6)
+# --------------------------------------------------------------------------- #
+# Environment variable that picks where the dashboard gets prices from:
+#   unset or "yahoo"  -> live Yahoo Finance data (normal use)
+#   "sample"          -> made-up but realistic prices, no internet needed
+# The sample source is used by the offline dashboard tests and in CI, and is a
+# fallback for demos if Yahoo blocks the server the app is deployed on.
+DATA_SOURCE_ENV_VAR: str = "FMI_DATA_SOURCE"
+
+# Calendar days covered by each period code, for the sample provider.
+PERIOD_DAYS: dict[str, int] = {
+    "1mo": 31, "3mo": 92, "6mo": 183, "1y": 365, "2y": 730, "5y": 1826, "10y": 3652,
+}
