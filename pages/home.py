@@ -53,8 +53,13 @@ badge(f"{'Up' if period_change >= 0 else 'Down'} {abs(period_change):.1%} over {
 show_chart(price_area_chart(prices, "NIFTY 50", theme, interval))
 data_notes(nifty)
 
+ claude/project-thread-2kmqnz
 section("Explore", "Each page answers one question. Your sidebar settings apply to all of them.")
 a, b, c = st.columns(3)
+=======
+st.subheader("Pages")
+a, b, c, d = st.columns(4)
+ main
 with a:
     nav_card("pages/stock_analysis.py", "Stock analysis", ":material/candlestick_chart:",
              "Candlesticks, moving averages, Bollinger Bands, RSI, MACD and a "
@@ -63,6 +68,7 @@ with b:
     nav_card("pages/risk_returns.py", "Risk and returns", ":material/show_chart:",
              "Return, volatility, Sharpe ratio, drawdowns and the spread of daily returns.")
 with c:
+ claude/project-thread-2kmqnz
     nav_card("pages/compare.py", "Compare stocks", ":material/compare_arrows:",
              "Growth of 100, performance table with beta, correlation heatmap "
              "and rolling correlation.")
@@ -72,6 +78,16 @@ with c:
 st.page_link("pages/find_stocks.py", label="Find stocks", icon=":material/search:")
 st.caption("Search all NSE and BSE-only stocks by company name or symbol and open one "
            "in the analysis pages.")
+=======
+    st.page_link("pages/compare.py", label="Compare stocks",
+                 icon=":material/compare_arrows:")
+    st.caption("Growth of 100, performance table with beta, correlation heatmap "
+               "and rolling correlation.")
+with d:
+    st.page_link("pages/strategy_lab.py", label="Strategy lab", icon=":material/science:")
+    st.caption("Test a trading rule (moving averages, RSI, MACD, breakouts) on past "
+               "prices with real NSE costs, against buy and hold.")
+ main
 
 st.info("Use the sidebar to change the period, switch between daily and weekly bars, "
         "or include today's live bar during market hours.", icon=":material/tune:")

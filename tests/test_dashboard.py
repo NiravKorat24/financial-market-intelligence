@@ -24,7 +24,7 @@ def test_visible_rows_trims_warmup_history():
 
 
 PAGES = ["pages/home.py", "pages/stock_analysis.py", "pages/risk_returns.py",
-         "pages/compare.py"]
+         "pages/compare.py", "pages/strategy_lab.py"]
 
 
 def run_page(page: str, **state):
