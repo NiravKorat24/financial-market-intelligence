@@ -268,6 +268,24 @@ notice says when sample data is on.
   `utils/config.py`). It is used by the Sharpe ratio. See
   [docs/STAGE_1_GUIDE.md](docs/STAGE_1_GUIDE.md) for every accuracy fix.
 
+## Fundamental analysis
+
+The Stock analysis page has Overview, Technical analysis, Fundamentals,
+Financial statements and Valuation tabs. Company profiles, ratios and up to 5
+years of statements come from Yahoo Finance (`data/fundamental_data.py`,
+cached for a day in `.cache/fundamentals/`); `analysis/fundamentals.py`
+computes ROE, margins, debt-to-equity, current ratio, interest coverage and
+growth from the statements, and says why any value is N/A. Banks are handled
+separately. See [docs/STAGE_2_GUIDE.md](docs/STAGE_2_GUIDE.md).
+
+```python
+from data.fundamental_data import FundamentalDataService
+from analysis.fundamentals import analyze
+
+report = analyze(FundamentalDataService().get("TCS"))
+print(report.table())
+```
+
 ## Strategy lab (backtesting)
 
 The **Strategy lab** page tests a trading rule on past prices with a simulated

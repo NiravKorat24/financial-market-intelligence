@@ -13,6 +13,7 @@ from pathlib import Path
 # --------------------------------------------------------------------------- #
 PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent
 CACHE_DIR: Path = PROJECT_ROOT / ".cache" / "market_data"
+FUNDAMENTALS_CACHE_DIR: Path = PROJECT_ROOT / ".cache" / "fundamentals"
 
 # --------------------------------------------------------------------------- #
 # Market settings
@@ -92,6 +93,10 @@ CACHE_TTL_SECONDS: dict[str, int] = {
     "1d": 6 * 60 * 60,        # daily bars: refresh every 6 hours
     "1wk": 24 * 60 * 60,      # weekly bars: refresh once a day
 }
+
+# Company fundamentals (statements, ratios) change a few times a year, when
+# results are published. One day is plenty.
+FUNDAMENTALS_CACHE_TTL_SECONDS: int = 24 * 60 * 60
 
 # When you choose to see today's live (still forming) bar during market hours,
 # a cached copy older than this is downloaded again (15 minutes).
@@ -189,6 +194,21 @@ ROLLING_VOLATILITY_WINDOW: int = 21
 # Below this many calendar days, an annualised return (CAGR) is mostly
 # extrapolation noise, so the summary flags it.
 MIN_DAYS_FOR_ANNUALISED: int = 180
+
+# --------------------------------------------------------------------------- #
+# Fundamental analysis (Stage 2)
+# --------------------------------------------------------------------------- #
+# Thresholds for the rule-based notes on the Fundamentals tab. They are common
+# rules of thumb, not standards: change them here and every note follows.
+FUNDAMENTAL_RULES: dict[str, float] = {
+    "high_roe": 0.15,               # ROE at or above 15% counts as "relatively high"
+    "high_debt_to_equity": 1.0,     # debt at least equal to equity
+    "low_debt_to_equity": 0.3,
+    "low_current_ratio": 1.0,       # current liabilities exceed current assets
+    "low_interest_coverage": 2.0,   # EBIT covers interest less than twice
+    "low_cash_conversion": 0.8,     # operating cash flow under 80% of net income
+    "high_growth": 0.15,            # revenue and profit both up 15% or more
+}
 
 # --------------------------------------------------------------------------- #
 # Technical indicators (Phase 3)
