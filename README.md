@@ -53,7 +53,8 @@ financial-market-intelligence/
 │   ├── home.py                #   NIFTY 50 snapshot and links
 │   ├── stock_analysis.py      #   Candlesticks, indicators, trend reading
 │   ├── risk_returns.py        #   Drawdown, volatility, return distribution
-│   └── compare.py             #   Growth of 100, correlation, beta
+│   ├── compare.py             #   Growth of 100, correlation, beta
+│   └── strategy_lab.py        #   Backtest a trading rule vs buy and hold (Strategy lab)
 ├── dashboard/                 # Streamlit glue: cached loaders, sidebar, errors (Phase 5)
 ├── data/                      # Everything about getting prices
 │   ├── market_data.py         #   Public API: get_price_history(), MarketDataService
@@ -69,7 +70,9 @@ financial-market-intelligence/
 │   ├── technical.py           #   add_indicators(), technical_snapshot()   (Phase 3)
 │   ├── comparison.py          #   Align, normalise, compare stocks         (Phase 4)
 │   ├── correlation.py         #   Correlation matrix, rolling corr, beta   (Phase 4)
-│   └── trend.py               #   trend_summary(): rule-based trend label  (Phase 4)
+│   ├── trend.py               #   trend_summary(): rule-based trend label  (Phase 4)
+│   ├── strategies.py          #   Trading rules -> 1/0 positions           (Strategy lab)
+│   └── backtest.py            #   Backtest engine, NSE costs, metrics      (Strategy lab)
 ├── visualization/             # Plotly charts, no Streamlit inside           (Phase 5)
 │   ├── charts.py              #   price_chart, drawdown, growth, heatmap ...
 │   └── theme.py               #   Light/dark palettes, stable colour per stock
@@ -188,6 +191,30 @@ from visualization.charts import price_chart
 fig = price_chart(add_indicators(get_price_history("TCS", "2y").data), "TCS")
 fig.write_html("tcs.html")
 ```
+
+## Strategy lab (backtesting)
+
+The **Strategy lab** page tests a trading rule on past prices with a simulated
+rupee account: SMA or EMA crossover, MACD, RSI mean reversion, Bollinger bounce
+or channel breakout. It decides at each close, fills at the next open, pays
+real NSE delivery charges (STT, stamp duty, exchange/SEBI fees, GST, DP charge)
+plus slippage, and compares the result with buy and hold. No real orders are
+placed. The same engine works without Streamlit:
+
+```python
+from analysis.backtest import backtest_metrics, run_backtest
+from analysis.strategies import STRATEGIES, build_signals
+from data.market_data import get_price_history
+
+prices = get_price_history("TCS", "5y").data
+signals = build_signals(STRATEGIES["sma_cross"], prices, {"fast": 20, "slow": 50})
+result = run_backtest(prices, signals["Position"], capital=100_000)
+print(backtest_metrics(result))
+print(result.trades)
+```
+
+Read [docs/STRATEGY_LAB_GUIDE.md](docs/STRATEGY_LAB_GUIDE.md) before trusting
+any result: it explains look-ahead bias, costs and overfitting.
 
 ## Data notes
 

@@ -381,3 +381,104 @@ def _alpha(hex_color: str, alpha: float) -> str:
     h = hex_color.lstrip("#")
     r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
     return f"rgba({r}, {g}, {b}, {alpha})"
+
+
+# --------------------------------------------------------------------------- #
+# Strategy lab (backtests)
+# --------------------------------------------------------------------------- #
+_OSCILLATORS = ("RSI", "MACD")          # indicator names that are not on the price scale
+
+
+def equity_chart(curves: dict[str, pd.Series], capital: float, theme: Theme = LIGHT,
+                 interval: str = "1d", height: int = 400) -> go.Figure:
+    """
+    Account value over time for each backtest (first = strategy, others grey).
+
+    The starting capital is drawn as a reference line, so "above the line"
+    means the account made money.
+    """
+    fig = go.Figure()
+    fig.add_hline(y=capital, line=dict(color=theme.grid, width=_THIN))
+    for i, (name, curve) in enumerate(curves.items()):
+        color = theme.series[0] if i == 0 else theme.neutral
+        fig.add_trace(go.Scatter(x=curve.index, y=curve, name=name,
+                                 line=dict(color=color, width=_LINE + (0.4 if i == 0 else 0)),
+                                 hovertemplate="₹%{y:,.0f}"))
+        _end_label(fig, curve, name, color, theme)
+    _style(fig, theme, f"Value of ₹{capital:,.0f} invested", height)
+    first = next(iter(curves.values()))
+    fig.update_xaxes(rangebreaks=_date_breaks(first.index, interval))
+    fig.update_yaxes(tickprefix="₹", tickformat=",.0f")
+    return fig
+
+
+def drawdown_comparison_chart(drawdowns: dict[str, pd.Series], theme: Theme = LIGHT,
+                              interval: str = "1d", height: int = 300) -> go.Figure:
+    """Drawdown of each account: how far below its previous high it was."""
+    fig = go.Figure()
+    for i, (name, dd) in enumerate(drawdowns.items()):
+        color = theme.series[0] if i == 0 else theme.neutral
+        fig.add_trace(go.Scatter(
+            x=dd.index, y=dd, name=name,
+            line=dict(color=color, width=_LINE if i == 0 else _THIN + 0.4),
+            hovertemplate="%{y:.1%}"))
+    fig.add_hline(y=0, line=dict(color=theme.neutral, width=_THIN))
+    _style(fig, theme, "Drawdown: distance below the account's previous high", height)
+    fig.update_xaxes(rangebreaks=_date_breaks(next(iter(drawdowns.values())).index, interval))
+    fig.update_yaxes(tickformat=".0%")
+    return fig
+
+
+def trades_chart(ohlc: pd.DataFrame, trades: pd.DataFrame, indicators: pd.DataFrame,
+                 ticker: str, theme: Theme = LIGHT, interval: str = "1d",
+                 height: int | None = None) -> go.Figure:
+    """
+    Close price with the strategy's indicator lines and every buy and sell.
+
+    Buys are upward triangles below the price, sells downward triangles above:
+    shape and position tell them apart, colour only helps. Oscillators (RSI,
+    MACD) get their own panel because they are not measured in rupees.
+    """
+    price_cols = [c for c in indicators.columns if not c.startswith(_OSCILLATORS)]
+    osc_cols = [c for c in indicators.columns if c.startswith(_OSCILLATORS)]
+    rows = 2 if osc_cols else 1
+    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=0.04,
+                        row_heights=[0.7, 0.3] if osc_cols else [1.0])
+
+    fig.add_trace(go.Scatter(x=ohlc.index, y=ohlc["Close"], name=ticker,
+                             line=dict(color=theme.text_secondary, width=_THIN + 0.2),
+                             hovertemplate="₹%{y:,.2f}"), row=1, col=1)
+    for i, col in enumerate(price_cols):
+        color = theme.series[(i + 1) % len(theme.series)]
+        fig.add_trace(go.Scatter(x=indicators.index, y=indicators[col], name=col,
+                                 line=dict(color=color, width=_THIN + 0.4),
+                                 hovertemplate="%{y:,.2f}"), row=1, col=1)
+    for i, col in enumerate(osc_cols):
+        fig.add_trace(go.Scatter(x=indicators.index, y=indicators[col], name=col,
+                                 line=dict(color=theme.series[i % len(theme.series)],
+                                           width=_LINE),
+                                 hovertemplate="%{y:.2f}"), row=2, col=1)
+
+    span = float(ohlc["Close"].max() - ohlc["Close"].min()) or 1.0
+    offset = span * 0.03
+    if len(trades):
+        buys = trades.set_index("Entry date")
+        fig.add_trace(go.Scatter(
+            x=buys.index, y=ohlc["Close"].reindex(buys.index) - offset, mode="markers",
+            name="Buy", marker=dict(symbol="triangle-up", size=11, color=theme.up,
+                                    line=dict(width=1, color=theme.text)),
+            customdata=buys["Entry price"], hovertemplate="Buy ₹%{customdata:,.2f}"),
+            row=1, col=1)
+        sells = trades[trades["Status"] == "Closed"].set_index("Exit date")
+        if len(sells):
+            fig.add_trace(go.Scatter(
+                x=sells.index, y=ohlc["Close"].reindex(sells.index) + offset, mode="markers",
+                name="Sell", marker=dict(symbol="triangle-down", size=11, color=theme.down,
+                                         line=dict(width=1, color=theme.text)),
+                customdata=sells["Exit price"], hovertemplate="Sell ₹%{customdata:,.2f}"),
+                row=1, col=1)
+
+    _style(fig, theme, None, height or (520 if osc_cols else 420))
+    fig.update_xaxes(rangebreaks=_date_breaks(ohlc.index, interval))
+    fig.update_yaxes(title_text="Price (₹)", tickformat=",.0f", row=1, col=1)
+    return fig
