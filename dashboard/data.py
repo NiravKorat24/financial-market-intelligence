@@ -38,9 +38,18 @@ def data_source() -> str:
     return "sample" if value == "sample" else "yahoo"
 
 
-@st.cache_resource
 def _service(source: str = "yahoo") -> MarketDataService:
-    """One shared data service (and Yahoo connection) for the whole app."""
+    """
+    A data service for one load. Building it is cheap: the real caching is
+    st.cache_data below plus the Parquet disk cache.
+
+    Not wrapped in st.cache_resource on purpose. When any .py file of the app
+    changes (e.g. Streamlit Cloud pulls a new commit), Streamlit re-imports our
+    modules, so PriceHistory becomes a new class. A service kept alive across
+    that reload would still build objects of the OLD class, and st.cache_data
+    then fails to pickle them ("PicklingError ... not the same object"), which
+    broke every page of the deployed app until a reboot.
+    """
     if source == "sample":
         # Made-up prices, never written to the disk cache so they can't be
         # mistaken for real data later.

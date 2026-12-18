@@ -148,3 +148,24 @@ def test_find_stocks_refresh_failure_is_friendly(monkeypatch):
     at.button[-1].click().run()
     assert not at.exception
     assert at.error and "Could not download the stock list" in at.error[0].value
+
+
+
+def test_data_service_is_not_kept_across_module_reloads():
+    """
+    Regression test for the deployed app failing on every page with
+    "UnserializableReturnValueError ... PicklingError".
+
+    When any .py file of the app changes (Streamlit Cloud pulls a new commit),
+    Streamlit re-imports our modules, so PriceHistory becomes a new class. A
+    data service cached with st.cache_resource survives that reload and keeps
+    building objects of the OLD class, which st.cache_data then cannot pickle:
+    "Can't pickle <class 'data.market_data.PriceHistory'>: it's not the same
+    object as data.market_data.PriceHistory". So _service must not be cached.
+    """
+    import pickle
+
+    from dashboard.data import _service
+
+    assert not hasattr(_service, "clear"), "_service must not use st.cache_resource"
+    pickle.dumps(_service("sample").get_price_history("TCS", "1y", "1d"))
