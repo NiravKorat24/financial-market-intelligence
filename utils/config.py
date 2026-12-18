@@ -121,3 +121,44 @@ ATR_PERIOD: int = 14
 # Moving averages used for golden cross / death cross detection.
 CROSS_FAST_SMA: int = 50
 CROSS_SLOW_SMA: int = 200
+
+# --------------------------------------------------------------------------- #
+# Comparison, correlation and trend summaries (Phase 4)
+# --------------------------------------------------------------------------- #
+# Benchmark for beta and "did this stock beat the market?". ^NSEI = NIFTY 50.
+BENCHMARK_TICKER: str = "^NSEI"
+
+# Starting value when several price lines are rebased onto one chart.
+NORMALIZE_BASE: float = 100.0
+
+# Comparing stocks needs enough shared dates to mean anything.
+MIN_COMMON_BARS: int = 20
+
+# Rolling correlation window: 63 trading days is about one quarter.
+ROLLING_CORRELATION_WINDOW: int = 63
+
+# Words for the size of a correlation coefficient (absolute value, lower bound).
+# Checked from the top down: |r| >= 0.7 is "strong", >= 0.4 "moderate", and so on.
+CORRELATION_STRENGTH: tuple[tuple[float, str], ...] = (
+    (0.7, "strong"),
+    (0.4, "moderate"),
+    (0.2, "weak"),
+    (0.0, "very weak / none"),
+)
+
+# Trend summary: how many bars back to measure the slope of the SMA 50, and
+# how much it must have moved (as a fraction) to count as rising or falling.
+TREND_SLOPE_LOOKBACK: int = 20
+TREND_SLOPE_FLAT_BAND: float = 0.01
+
+# Trend score is the average of the available signals, from -1 to +1.
+# Labels are checked from the top down; the first threshold met wins.
+TREND_LABELS: tuple[tuple[float, str], ...] = (
+    (0.6, "Strong uptrend"),
+    (0.2, "Uptrend"),
+    (-0.2, "Sideways / mixed"),
+    (-0.6, "Downtrend"),
+    (-1.0, "Strong downtrend"),
+)
+# A trend label needs at least this many signals with enough history behind them.
+TREND_MIN_SIGNALS: int = 3
