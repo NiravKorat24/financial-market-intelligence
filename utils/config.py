@@ -403,3 +403,47 @@ MARKET_CAP_BAND_SOURCE: str = (
 # Your own files (saved screens; later the portfolio). Never committed to git.
 USER_DATA_DIR: Path = PROJECT_ROOT / "user_data"
 SAVED_SCREENS_PATH: Path = USER_DATA_DIR / "saved_screens.json"
+
+# --------------------------------------------------------------------------- #
+# Market overview (Stage 4)
+# --------------------------------------------------------------------------- #
+# Headline indices on the overview (Yahoo symbol -> name). All checked on
+# Yahoo on 18 Dec 2026 with a full year of daily closes.
+OVERVIEW_INDICES: dict[str, str] = {
+    "^NSEI": "NIFTY 50",
+    "^BSESN": "BSE SENSEX",
+    "^NSEBANK": "NIFTY Bank",
+    "^NSEMDCP50": "NIFTY Midcap 50",
+    "^INDIAVIX": "India VIX",
+}
+# India VIX is a volatility index (expected NIFTY swings), not a price: a rise
+# means the options market expects bigger moves, not that stocks went up.
+VOLATILITY_INDICES: tuple[str, ...] = ("^INDIAVIX",)
+
+# NSE sector indices with a full daily history on Yahoo (18 Dec 2026). Others
+# (NIFTY Media, Healthcare, Oil and Gas, Private Bank, Consumer Durables)
+# return a single bar on Yahoo, so they are left out rather than shown with
+# made-up history.
+SECTOR_INDICES: dict[str, str] = {
+    "^CNXIT": "IT",
+    "^NSEBANK": "Bank",
+    "NIFTY_FIN_SERVICE.NS": "Financial Services",
+    "^CNXPSUBANK": "PSU Bank",
+    "^CNXPHARMA": "Pharma",
+    "^CNXAUTO": "Auto",
+    "^CNXFMCG": "FMCG",
+    "^CNXENERGY": "Energy",
+    "^CNXMETAL": "Metal",
+    "^CNXREALTY": "Realty",
+    "^CNXINFRA": "Infrastructure",
+    "^CNXPSE": "PSE",
+    "^CNXCONSUM": "Consumption",
+    "^CNXMNC": "MNC",
+}
+
+# Movers and Yahoo-sector moves look at the largest companies only, so an
+# illiquid stock's one-trade jump doesn't top the list.
+MOVERS_UNIVERSE: int = 500
+MOVERS_COUNT: int = 10
+# Trend breadth (% above 50/200-day averages) uses the screener's price panel.
+TREND_BREADTH_UNIVERSE: int = 250

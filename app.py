@@ -27,7 +27,8 @@ st.set_page_config(
 )
 
 pages = [
-    st.Page("pages/home.py", title="Home", icon=":material/home:", default=True),
+    st.Page("pages/home.py", title="Market overview", icon=":material/dashboard:",
+            default=True),
     st.Page("pages/stock_analysis.py", title="Stock analysis",
             icon=":material/candlestick_chart:"),
     st.Page("pages/risk_returns.py", title="Risk and returns", icon=":material/show_chart:"),
