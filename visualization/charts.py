@@ -636,3 +636,45 @@ def breadth_chart(advancing: int, declining: int, unchanged: int,
     fig.update_xaxes(visible=False, range=[0, total])
     fig.update_yaxes(visible=False)
     return fig
+
+
+# --------------------------------------------------------------------------- #
+# Portfolio
+# --------------------------------------------------------------------------- #
+def portfolio_value_chart(history: pd.DataFrame, theme: Theme = LIGHT,
+                          title: str | None = "Portfolio value", height: int = 360
+                          ) -> go.Figure:
+    """Market value (filled line) against net money invested (step line), in rupees."""
+    if history.empty:
+        raise ValueError("No portfolio history to draw.")
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=history.index, y=history["value"], name="Market value",
+                             mode="lines", line=dict(color=theme.primary, width=2),
+                             fill="tozeroy", fillcolor=_alpha(theme.primary, 0.12),
+                             hovertemplate="Value: ₹%{y:,.0f}<extra></extra>"))
+    fig.add_trace(go.Scatter(x=history.index, y=history["invested"], name="Net invested",
+                             mode="lines", line=dict(color=theme.neutral, width=1.5,
+                                                     dash="dot", shape="hv"),
+                             hovertemplate="Invested: ₹%{y:,.0f}<extra></extra>"))
+    _style(fig, theme, title, height)
+    fig.update_yaxes(tickprefix="₹", tickformat=",.0f")
+    return fig
+
+
+def allocation_chart(weights: pd.Series, theme: Theme = LIGHT, title: str | None = None,
+                     height: int | None = None) -> go.Figure:
+    """Horizontal bars of portfolio weights (fractions), largest at the top, labelled in %."""
+    weights = weights.dropna()
+    if weights.empty:
+        raise ValueError("No weights to draw.")
+    ordered = weights.sort_values()
+    fig = go.Figure(go.Bar(
+        x=ordered.values, y=list(ordered.index), orientation="h",
+        marker_color=theme.primary, text=[f"{w:.1%}" for w in ordered],
+        textposition="outside", cliponaxis=False, textfont=dict(color=theme.text, size=11),
+        hovertemplate="%{y}: %{x:.1%}<extra></extra>"))
+    _style(fig, theme, title, height or max(200, 30 * len(ordered) + 60), hovermode="closest")
+    fig.update_xaxes(tickformat=".0%", range=[0, float(ordered.max()) * 1.25], showgrid=True)
+    fig.update_yaxes(showgrid=False)
+    fig.update_layout(margin=dict(l=8, r=40, t=48 if title else 16, b=32), bargap=0.3)
+    return fig
