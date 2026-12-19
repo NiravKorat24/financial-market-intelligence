@@ -138,3 +138,59 @@ def sharpe_ratio(returns: pd.Series, periods_per_year: int,
     if std == 0 or np.isnan(std):
         return float("nan")
     return float(excess.mean() / std * np.sqrt(periods_per_year))
+
+
+# --------------------------------------------------------------------------- #
+# Sortino and Calmar ratios (Stage 6)
+# --------------------------------------------------------------------------- #
+def downside_deviation(returns: pd.Series, periods_per_year: int,
+                       target: float = 0.0) -> float:
+    """
+    Annualised "bad" volatility: only returns below the target count.
+
+        downside_dev = sqrt( mean( min(r_t - target, 0)^2 ) ) * sqrt(ppy)
+
+    Returns above the target count as 0, but they stay in the average (we divide
+    by ALL periods, not just the bad ones). That is the standard definition
+    (Sortino & Price, 1994) and it keeps a rare loss from looking huge.
+    """
+    returns = returns.dropna()
+    if len(returns) < 2:
+        raise ValueError("At least two returns are needed for downside deviation.")
+    shortfall = np.minimum(returns - target, 0.0)
+    return float(np.sqrt((shortfall ** 2).mean()) * np.sqrt(periods_per_year))
+
+
+def sortino_ratio(returns: pd.Series, periods_per_year: int,
+                  risk_free_rate: float) -> float:
+    """
+    Like Sharpe, but it divides by downside deviation instead of all volatility.
+
+        Sortino = mean excess return per period * ppy / downside deviation
+
+    with the per-period risk-free rate as the target. Sharpe punishes a stock
+    for jumping UP as much as for falling; Sortino only punishes the falls.
+    NaN when there was never a period below the target (nothing to divide by).
+    """
+    returns = returns.dropna()
+    if len(returns) < 2:
+        raise ValueError("At least two returns are needed for a Sortino ratio.")
+    target = risk_free_rate / periods_per_year
+    downside = downside_deviation(returns, periods_per_year, target)
+    if downside == 0:
+        return float("nan")
+    return float((returns - target).mean() * periods_per_year / downside)
+
+
+def calmar_ratio(cagr: float, max_drawdown_depth: float) -> float:
+    """
+    Yearly growth per unit of worst fall: CAGR / |max drawdown|.
+
+    A Calmar of 1 means the account grew each year by as much as its worst
+    peak-to-trough fall. Professionals usually measure it over 3 years; over a
+    short window one lucky or unlucky month dominates it. NaN when there was no
+    drawdown at all (nothing to divide by) or the CAGR is unknown.
+    """
+    if max_drawdown_depth >= 0 or np.isnan(cagr) or np.isnan(max_drawdown_depth):
+        return float("nan")
+    return float(cagr / abs(max_drawdown_depth))

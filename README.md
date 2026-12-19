@@ -65,7 +65,7 @@ financial-market-intelligence/
 │   └── exceptions.py          #   Data-layer error types
 ├── analysis/                  # Financial calculations
 │   ├── returns.py             #   Simple/log/cumulative returns, CAGR      (Phase 2)
-│   ├── risk.py                #   Volatility, drawdown, Sharpe ratio       (Phase 2)
+│   ├── risk.py                #   Volatility, drawdown, Sharpe, Sortino, Calmar
 │   ├── performance.py         #   summarize(): all metrics for one stock   (Phase 2)
 │   ├── indicators.py          #   SMA, EMA, RSI, MACD, Bollinger, ATR      (Phase 3)
 │   ├── technical.py           #   add_indicators(), technical_snapshot()   (Phase 3)
@@ -75,7 +75,8 @@ financial-market-intelligence/
 │   ├── screener.py            #   Filters: pass / fail / unknown, presets  (Stage 3)
 │   ├── market_overview.py     #   Index returns, breadth, movers           (Stage 4)
 │   ├── strategies.py          #   Trading rules -> 1/0 positions           (Strategy lab)
-│   └── backtest.py            #   Backtest engine, NSE costs, metrics      (Strategy lab)
+│   ├── backtest.py            #   Backtest engine, NSE costs, metrics      (Strategy lab)
+│   └── validation.py          #   Out-of-sample, sensitivity, walk-forward (Stage 6)
 ├── portfolio/                 # Portfolio tracking                           (Stage 5)
 │   ├── models.py              #   Transaction, Lot, ClosedTrade, validation
 │   ├── transactions.py        #   SQLite store in user_data/ (git-ignored)
@@ -109,7 +110,8 @@ financial-market-intelligence/
 │   ├── test_stock_list.py     # Stock list: build, save/load, search
 │   ├── test_screener.py       # Stage 3 snapshot, filters, bands, saved screens
 │   ├── test_market_overview.py # Stage 4 index returns, breadth, movers
-│   └── test_portfolio.py      # Stage 5 FIFO, XIRR, splits, storage, page
+│   ├── test_portfolio.py      # Stage 5 FIFO, XIRR, splits, storage, page
+│   └── test_validation.py     # Stage 6 Sortino/Calmar, splits, grid, walk-forward
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
@@ -350,3 +352,27 @@ print(result.trades)
 
 Read [docs/STRATEGY_LAB_GUIDE.md](docs/STRATEGY_LAB_GUIDE.md) before trusting
 any result: it explains look-ahead bias, costs and overfitting.
+
+### Is the result real? (Stage 6)
+
+Below the results, five tabs test whether a rule has an edge or only fitted
+the past: **monthly returns** (year x month heatmap), **in-sample vs
+out-of-sample** (same settings on an earlier and a later part), **parameter
+sensitivity** (a grid of settings: a broad patch is robust, a lone bright cell
+is luck), **walk-forward** (choose settings on a training window, trade them on
+the next, roll on) and **limitations**. Sortino and Calmar ratios are added to
+every metrics table. See [docs/STAGE_6_GUIDE.md](docs/STAGE_6_GUIDE.md).
+
+```python
+from analysis.backtest import CostSchedule, backtest_metrics
+from analysis.strategies import STRATEGIES
+from analysis.validation import RunSettings, split_sample, walk_forward
+
+settings = RunSettings(100_000, CostSchedule(), slippage_bps=5, interval="1d")
+sma = STRATEGIES["sma_cross"]
+split = split_sample(sma, {"fast": 20, "slow": 50}, prices, settings)
+print(split.edge_in, split.edge_out)        # vs buy & hold, in points of return
+wf = walk_forward(sma, {}, prices, "fast", "slow", settings, train_bars=504, test_bars=126)
+print(wf.windows)
+print(backtest_metrics(wf.result)["total_return"], backtest_metrics(wf.hold)["total_return"])
+```
