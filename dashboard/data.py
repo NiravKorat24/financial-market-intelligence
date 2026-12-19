@@ -249,3 +249,24 @@ def fetch_financials(symbols: list[str], progress: Callable[[float, str], None] 
         progress(1.0, "")
     load_fundamentals.clear()
     return loaded, errors
+
+
+# --------------------------------------------------------------------------- #
+# Portfolio
+# --------------------------------------------------------------------------- #
+def portfolio_store():
+    """Your transactions. Sample mode uses a separate file so made-up trades never mix in."""
+    from portfolio.transactions import TransactionStore
+    from utils import config
+
+    return TransactionStore(config.PORTFOLIO_SAMPLE_DB_PATH if data_source() == "sample"
+                            else config.PORTFOLIO_DB_PATH)
+
+
+def history_period(first: pd.Timestamp, today: pd.Timestamp) -> str:
+    """The shortest Yahoo period that reaches back to `first` (at most 10 years)."""
+    days = (today - first).days + 7
+    for period, span in (("1y", 365), ("2y", 730), ("5y", 1826)):
+        if days <= span:
+            return period
+    return "10y"

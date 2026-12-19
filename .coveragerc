@@ -1,6 +1,6 @@
 # Settings for coverage.py (used by `pytest --cov`).
 [run]
-source = analysis, dashboard, data, utils, visualization
+source = analysis, dashboard, data, portfolio, utils, visualization
 omit = */__init__.py
 
 [report]

@@ -33,6 +33,8 @@ pages = [
             icon=":material/candlestick_chart:"),
     st.Page("pages/risk_returns.py", title="Risk and returns", icon=":material/show_chart:"),
     st.Page("pages/compare.py", title="Compare stocks", icon=":material/compare_arrows:"),
+    st.Page("pages/portfolio.py", title="Portfolio",
+            icon=":material/account_balance_wallet:"),
     st.Page("pages/find_stocks.py", title="Stock screener", icon=":material/filter_alt:"),
     st.Page("pages/strategy_lab.py", title="Strategy lab", icon=":material/science:"),
 ]

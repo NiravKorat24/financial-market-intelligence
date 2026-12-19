@@ -447,3 +447,12 @@ MOVERS_UNIVERSE: int = 500
 MOVERS_COUNT: int = 10
 # Trend breadth (% above 50/200-day averages) uses the screener's price panel.
 TREND_BREADTH_UNIVERSE: int = 250
+
+# --------------------------------------------------------------------------- #
+# Portfolio (Stage 5)
+# --------------------------------------------------------------------------- #
+# Your transactions, in one SQLite file next to the saved screens. user_data/
+# is in .gitignore, so it is never committed. Sample mode uses its own file,
+# so made-up trades never mix with real ones.
+PORTFOLIO_DB_PATH: Path = USER_DATA_DIR / "portfolio.sqlite"
+PORTFOLIO_SAMPLE_DB_PATH: Path = USER_DATA_DIR / "portfolio_sample.sqlite"

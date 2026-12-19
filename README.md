@@ -46,6 +46,7 @@ financial-market-intelligence/
 │   ├── stock_analysis.py      #   Candlesticks, indicators, trend reading
 │   ├── risk_returns.py        #   Drawdown, volatility, return distribution
 │   ├── compare.py             #   Growth of 100, correlation, beta
+│   ├── portfolio.py           #   Your transactions, holdings, FIFO P&L, XIRR (Stage 5)
 │   ├── find_stocks.py         #   Stock screener + search every NSE/BSE stock
 │   └── strategy_lab.py        #   Backtest a trading rule vs buy and hold (Strategy lab)
 ├── dashboard/                 # Streamlit glue: cached loaders, sidebar, errors (Phase 5)
@@ -75,6 +76,11 @@ financial-market-intelligence/
 │   ├── market_overview.py     #   Index returns, breadth, movers           (Stage 4)
 │   ├── strategies.py          #   Trading rules -> 1/0 positions           (Strategy lab)
 │   └── backtest.py            #   Backtest engine, NSE costs, metrics      (Strategy lab)
+├── portfolio/                 # Portfolio tracking                           (Stage 5)
+│   ├── models.py              #   Transaction, Lot, ClosedTrade, validation
+│   ├── transactions.py        #   SQLite store in user_data/ (git-ignored)
+│   ├── engine.py              #   FIFO replay, holdings, value over time
+│   └── metrics.py             #   XIRR, NIFTY comparison, time-weighted return
 ├── visualization/             # Plotly charts, no Streamlit inside           (Phase 5)
 │   ├── charts.py              #   price_chart, drawdown, growth, heatmap ...
 │   └── theme.py               #   Light/dark palettes, stable colour per stock
@@ -102,7 +108,8 @@ financial-market-intelligence/
 │   ├── test_providers_and_cache.py # Phase 6 Yahoo retries/errors, disk cache
 │   ├── test_stock_list.py     # Stock list: build, save/load, search
 │   ├── test_screener.py       # Stage 3 snapshot, filters, bands, saved screens
-│   └── test_market_overview.py # Stage 4 index returns, breadth, movers
+│   ├── test_market_overview.py # Stage 4 index returns, breadth, movers
+│   └── test_portfolio.py      # Stage 5 FIFO, XIRR, splits, storage, page
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
@@ -310,6 +317,15 @@ symbols = universe(snap.table, 250)
 data = build_screen_data(snap, symbols, fetch_price_panel(symbols))
 print(run_screen(data, PRESETS["Momentum"].filters).counts)
 ```
+
+## Portfolio
+
+Record buys, sells, dividends, splits and bonus issues on the Portfolio page.
+It shows holdings, FIFO realised and unrealised P&L (short or long term),
+XIRR, the same money in NIFTY 50, time-weighted return and allocation by
+stock and sector. Transactions are kept in `user_data/portfolio.sqlite`
+(git-ignored). There are no user accounts, so it is a single-user local
+tool. See [docs/STAGE_5_GUIDE.md](docs/STAGE_5_GUIDE.md).
 
 ## Strategy lab (backtesting)
 
