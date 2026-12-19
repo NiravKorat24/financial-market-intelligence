@@ -75,10 +75,13 @@ def test_sample_mode_is_announced_in_sidebar():
 
 
 def test_home_shows_nifty_metrics():
+    # Stage 4 turned Home into the market overview: NIFTY 50 is the first index card.
     at = run_page(PAGES[0])
-    labels = [m.label for m in at.metric]
-    assert any(label.startswith("Close on") for label in labels)
-    assert "Range in this period" in labels
+    nifty = at.metric[0]
+    assert nifty.label == "NIFTY 50"
+    assert float(nifty.value.replace(",", "")) > 0
+    assert nifty.delta.endswith("%")
+    assert any(c.startswith("^NSEI ·") for c in at.caption.values)   # the NIFTY chart's notes
 
 
 def test_risk_page_shows_five_headline_metrics():

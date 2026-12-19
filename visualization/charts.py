@@ -577,3 +577,62 @@ def margin_chart(margins: pd.DataFrame, theme: Theme = LIGHT,
     fig.update_yaxes(tickformat=".0%", rangemode="tozero")
     fig.update_xaxes(type="category", showgrid=False)
     return fig
+
+
+# --------------------------------------------------------------------------- #
+# Market overview
+# --------------------------------------------------------------------------- #
+def returns_bar_chart(returns: pd.Series, theme: Theme = LIGHT, title: str | None = None,
+                      height: int | None = None) -> go.Figure:
+    """
+    Horizontal bars of returns (fractions), one per name, best at the top.
+
+    Rises use the up colour and falls the down colour, and every bar carries
+    its signed value as text, so colour is never the only sign.
+    """
+    returns = returns.dropna()
+    if returns.empty:
+        raise ValueError("No returns to draw.")
+    ordered = returns.sort_values()          # Plotly draws the first bar at the bottom
+    colors = [theme.up if v >= 0 else theme.down for v in ordered]
+    fig = go.Figure(go.Bar(
+        x=ordered.values, y=list(ordered.index), orientation="h", marker_color=colors,
+        text=[f"{v:+.1%}" for v in ordered], textposition="outside", cliponaxis=False,
+        textfont=dict(color=theme.text, size=11),
+        hovertemplate="%{y}: %{x:+.2%}<extra></extra>"))
+    _style(fig, theme, title, height or max(220, 28 * len(ordered) + 60), hovermode="closest")
+    # Leave room past the longest bar on each side, so the value labels
+    # never run into the axis labels or off the chart.
+    low, high = min(float(ordered.min()), 0.0), max(float(ordered.max()), 0.0)
+    pad = 0.22 * ((high - low) or 0.01)
+    fig.update_xaxes(tickformat="+.0%", zeroline=True, zerolinecolor=theme.neutral,
+                     showgrid=True, range=[low - (pad if low < 0 else 0),
+                                           high + (pad if high > 0 else 0)])
+    fig.update_yaxes(showgrid=False)
+    fig.update_layout(margin=dict(l=8, r=48, t=48 if title else 16, b=32), bargap=0.3)
+    return fig
+
+
+def breadth_chart(advancing: int, declining: int, unchanged: int,
+                  theme: Theme = LIGHT, height: int = 90) -> go.Figure:
+    """One stacked bar: how many stocks rose, stayed flat and fell."""
+    total = advancing + declining + unchanged
+    if total == 0:
+        raise ValueError("No stocks to draw.")
+    fig = go.Figure()
+    for label, count, color in (("Rising", advancing, theme.up),
+                                ("Unchanged", unchanged, theme.neutral),
+                                ("Falling", declining, theme.down)):
+        fig.add_trace(go.Bar(
+            x=[count], y=[""], orientation="h", name=f"{label} {count:,}",
+            marker_color=color, text=[f"{label} {count:,}" if count / total > 0.08 else ""],
+            textposition="inside", insidetextanchor="middle",
+            textfont=dict(color="#ffffff", size=12),
+            hovertemplate=f"{label}: {count:,} ({count / total:.0%})<extra></extra>"))
+    _style(fig, theme, None, height, hovermode="closest")
+    # No legend: the bars carry their own labels, and the page prints all three counts.
+    fig.update_layout(barmode="stack", showlegend=False, margin=dict(l=8, r=8, t=8, b=8),
+                      bargap=0.1)
+    fig.update_xaxes(visible=False, range=[0, total])
+    fig.update_yaxes(visible=False)
+    return fig

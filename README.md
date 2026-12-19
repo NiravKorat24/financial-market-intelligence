@@ -42,7 +42,7 @@ python -m scripts.fetch_sample TCS 6mo 1wk        # any ticker / period / interv
 financial-market-intelligence/
 ├── app.py                     # Streamlit entry point: sidebar + page list   (Phase 5)
 ├── pages/                     # Dashboard pages                              (Phase 5)
-│   ├── home.py                #   NIFTY 50 snapshot and links
+│   ├── home.py                #   Market overview: indices, sectors, breadth, movers
 │   ├── stock_analysis.py      #   Candlesticks, indicators, trend reading
 │   ├── risk_returns.py        #   Drawdown, volatility, return distribution
 │   ├── compare.py             #   Growth of 100, correlation, beta
@@ -72,6 +72,7 @@ financial-market-intelligence/
 │   ├── correlation.py         #   Correlation matrix, rolling corr, beta   (Phase 4)
 │   ├── trend.py               #   trend_summary(): rule-based trend label  (Phase 4)
 │   ├── screener.py            #   Filters: pass / fail / unknown, presets  (Stage 3)
+│   ├── market_overview.py     #   Index returns, breadth, movers           (Stage 4)
 │   ├── strategies.py          #   Trading rules -> 1/0 positions           (Strategy lab)
 │   └── backtest.py            #   Backtest engine, NSE costs, metrics      (Strategy lab)
 ├── visualization/             # Plotly charts, no Streamlit inside           (Phase 5)
@@ -100,7 +101,8 @@ financial-market-intelligence/
 │   ├── test_sample_provider.py   # Phase 6 sample-data provider
 │   ├── test_providers_and_cache.py # Phase 6 Yahoo retries/errors, disk cache
 │   ├── test_stock_list.py     # Stock list: build, save/load, search
-│   └── test_screener.py       # Stage 3 snapshot, filters, bands, saved screens
+│   ├── test_screener.py       # Stage 3 snapshot, filters, bands, saved screens
+│   └── test_market_overview.py # Stage 4 index returns, breadth, movers
 ├── docs/PHASE_1_GUIDE.md      # What was built in Phase 1 and why
 ├── docs/PHASE_2_GUIDE.md      # Returns, volatility, drawdown explained
 ├── docs/PHASE_3_GUIDE.md      # Technical indicators explained
@@ -187,7 +189,7 @@ uptrend"); every vote keeps its reason. Or run `python -m scripts.compare_stocks
 streamlit run app.py
 ```
 
-Five pages: **Home** (NIFTY 50 snapshot), **Stock analysis** (candlesticks with
+Pages: **Market overview** (index cards, sector indices, market breadth, biggest movers, NIFTY 50 chart; see [docs/STAGE_4_GUIDE.md](docs/STAGE_4_GUIDE.md)), **Stock analysis** (candlesticks with
 SMA / Bollinger overlays and volume, RSI, MACD panels, trend reading, data
 download), **Risk and returns** (metrics, drawdown, rolling volatility, return
 distribution) and **Compare stocks** (growth of 100, ahead/behind NIFTY,
