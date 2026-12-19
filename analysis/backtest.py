@@ -40,7 +40,13 @@ import numpy as np
 import pandas as pd
 
 from analysis.returns import annualized_return, periods_per_year
-from analysis.risk import annualized_volatility, max_drawdown, sharpe_ratio
+from analysis.risk import (
+    annualized_volatility,
+    calmar_ratio,
+    max_drawdown,
+    sharpe_ratio,
+    sortino_ratio,
+)
 from utils.config import (
     BACKTEST_DEFAULT_CAPITAL,
     BACKTEST_DEFAULT_SLIPPAGE_BPS,
@@ -345,7 +351,9 @@ METRIC_LABELS = {
     "cagr": "CAGR",
     "volatility": "Volatility (annual)",
     "sharpe": "Sharpe ratio",
+    "sortino": "Sortino ratio",
     "max_drawdown": "Max drawdown",
+    "calmar": "Calmar ratio",
     "trades": "Trades",
     "win_rate": "Win rate",
     "avg_win": "Average winning trade",
@@ -363,6 +371,8 @@ def backtest_metrics(result: BacktestResult,
 
     - total_return, cagr, volatility, sharpe, max_drawdown: computed on the
       account value (equity curve) with the Phase 2 functions.
+    - sortino: like Sharpe but only falls below the risk-free rate count as risk.
+    - calmar: CAGR / |max drawdown| (growth per unit of worst fall).
     - trades: round trips, the open one included.
     - win_rate: share of trades with P&L > 0.
     - profit_factor: total won / total lost (above 1 = winners outweigh losers;
@@ -381,15 +391,20 @@ def backtest_metrics(result: BacktestResult,
     lost = -losses.sum()
 
     days = (equity.index[-1] - equity.index[0]).days
+    cagr = annualized_return(equity) if days > 0 else float("nan")
+    depth = max_drawdown(equity).depth
     return {
         "final_value": float(equity.iloc[-1]),
         "final_value_net": result.final_value_net,
         "total_return": float(equity.iloc[-1] / result.capital - 1),
-        "cagr": annualized_return(equity) if days > 0 else float("nan"),
+        "cagr": cagr,
         "volatility": annualized_volatility(returns, ppy) if len(returns) > 1 else float("nan"),
         "sharpe": sharpe_ratio(returns, ppy, risk_free_rate) if len(returns) > 1
                   else float("nan"),
-        "max_drawdown": max_drawdown(equity).depth,
+        "sortino": sortino_ratio(returns, ppy, risk_free_rate) if len(returns) > 1
+                   else float("nan"),
+        "max_drawdown": depth,
+        "calmar": calmar_ratio(cagr, depth),
         "trades": int(len(trades)),
         "win_rate": float(len(wins) / len(trades)) if len(trades) else float("nan"),
         "avg_win": float(win_returns.mean()) if len(wins) else float("nan"),
@@ -408,18 +423,24 @@ def _fmt(key: str, value: float) -> str:
         return f"{value:,.0f}"
     if key == "trades":
         return f"{int(value)}"
-    if key in ("sharpe", "profit_factor"):
+    if key in ("sharpe", "sortino", "calmar", "profit_factor"):
         return "no losses" if math.isinf(value) else f"{value:.2f}"
     if key in ("volatility", "win_rate", "exposure"):
         return f"{value:.1%}"
     return f"{value:+.2%}"
 
 
-def comparison_table(results: dict[str, dict[str, float]]) -> pd.DataFrame:
-    """Formatted side-by-side table: one column per backtest, one row per metric."""
+def comparison_table(results: dict[str, dict[str, float]],
+                     keys: list[str] | None = None) -> pd.DataFrame:
+    """
+    Formatted side-by-side table: one column per backtest, one row per metric.
+
+    `keys` picks and orders the metrics (default: all of METRIC_LABELS).
+    """
+    keys = keys or list(METRIC_LABELS)
     return pd.DataFrame({
-        name: [_fmt(k, metrics[k]) for k in METRIC_LABELS] for name, metrics in results.items()
-    }, index=list(METRIC_LABELS.values()))
+        name: [_fmt(k, metrics[k]) for k in keys] for name, metrics in results.items()
+    }, index=[METRIC_LABELS[k] for k in keys])
 
 
 def trades_for_display(trades: pd.DataFrame) -> pd.DataFrame:

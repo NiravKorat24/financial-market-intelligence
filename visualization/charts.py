@@ -678,3 +678,96 @@ def allocation_chart(weights: pd.Series, theme: Theme = LIGHT, title: str | None
     fig.update_yaxes(showgrid=False)
     fig.update_layout(margin=dict(l=8, r=40, t=48 if title else 16, b=32), bargap=0.3)
     return fig
+
+
+# --------------------------------------------------------------------------- #
+# Strategy validation (Stage 6)
+# --------------------------------------------------------------------------- #
+def _gain_loss_scale(theme: Theme) -> list[list]:
+    """Red for losses, neutral at 0, teal for gains (the up/down colours)."""
+    return [[0.0, theme.down], [0.5, theme.diverging[1]], [1.0, theme.up]]
+
+
+def _symmetric_limit(values: np.ndarray) -> float:
+    finite = np.abs(values[np.isfinite(values)])
+    return float(finite.max()) if finite.size and finite.max() > 0 else 1.0
+
+
+def monthly_returns_heatmap(table: pd.DataFrame, theme: Theme = LIGHT,
+                            title: str | None = "Monthly returns",
+                            height: int | None = None) -> go.Figure:
+    """
+    Year x month return table (analysis.validation.monthly_returns) as a heatmap.
+
+    The colour scale is symmetric around 0 so a -5% month is exactly as red as
+    a +5% month is teal. The Year column is left out of the colours (it would
+    dwarf the months) and shown as text on the right instead.
+    """
+    months = table.drop(columns="Year", errors="ignore")
+    z = months.to_numpy(dtype=float)
+    limit = _symmetric_limit(z)
+    text = np.where(np.isfinite(z), np.char.mod("%+.1f%%", np.nan_to_num(z) * 100), "")
+    years = [str(y) for y in table.index]
+    fig = go.Figure(go.Heatmap(
+        z=z, x=list(months.columns), y=years, zmin=-limit, zmax=limit, zmid=0,
+        colorscale=_gain_loss_scale(theme), text=text, texttemplate="%{text}",
+        textfont=dict(size=11), xgap=2, ygap=2, showscale=False,
+        hovertemplate="%{x} %{y}: %{z:+.2%}<extra></extra>"))
+    if "Year" in table.columns:
+        # y is the row's position: on a category axis a string like "2024"
+        # would be read as the number 2024 and stretch the axis.
+        for row, value in enumerate(table["Year"]):
+            if np.isfinite(value):
+                fig.add_annotation(x=1.0, xref="paper", xanchor="left", y=row, yref="y",
+                                   text=f"<b>{value:+.1%}</b>", showarrow=False,
+                                   xshift=8, font=dict(color=theme.up if value >= 0
+                                                       else theme.down))
+    _style(fig, theme, title, height or max(220, 90 + 40 * len(years)), hovermode="closest")
+    fig.update_layout(margin=dict(r=100))
+    fig.update_xaxes(showgrid=False, showline=False, ticks="", side="top")
+    fig.update_yaxes(showgrid=False, showline=False, ticks="", autorange="reversed",
+                     type="category")
+    return fig
+
+
+def sensitivity_heatmap(table: pd.DataFrame, metric_label: str, percent: bool,
+                        current: tuple[float, float] | None = None,
+                        theme: Theme = LIGHT, title: str | None = None,
+                        height: int | None = None) -> go.Figure:
+    """
+    Metric for every pair of parameter values (analysis.validation.sensitivity_grid).
+
+    Blank cells are combinations the strategy does not allow (e.g. fast >= slow).
+    The user's own setting gets an outline so they can see where it sits: alone
+    on a bright island (fragile) or inside a broad patch of similar colour
+    (robust).
+    """
+    z = table.to_numpy(dtype=float)
+    limit = _symmetric_limit(z)
+    x = [f"{v:g}" for v in table.columns]
+    y = [f"{v:g}" for v in table.index]
+    fmt = "%+.1f%%" if percent else "%.2f"
+    scale = 100 if percent else 1
+    text = np.where(np.isfinite(z), np.char.mod(fmt, np.nan_to_num(z) * scale), "")
+    hover_value = "%{z:+.2%}" if percent else "%{z:.2f}"
+    fig = go.Figure(go.Heatmap(
+        z=z, x=x, y=y, zmin=-limit, zmax=limit, zmid=0,
+        colorscale=_gain_loss_scale(theme), text=text, texttemplate="%{text}",
+        textfont=dict(size=11), xgap=2, ygap=2, hoverongaps=False,
+        colorbar=dict(outlinewidth=0,
+                      tickformat="+.0%" if percent else ".1f",
+                      tickfont=dict(color=theme.text_secondary)),
+        hovertemplate=(f"{table.columns.name}: %{{x}}<br>{table.index.name}: %{{y}}<br>"
+                       f"{metric_label}: {hover_value}<extra></extra>")))
+    if current is not None:
+        cx, cy = f"{current[0]:g}", f"{current[1]:g}"
+        if cx in x and cy in y:
+            i, j = x.index(cx), y.index(cy)
+            fig.add_shape(type="rect", x0=i - 0.5, x1=i + 0.5, y0=j - 0.5, y1=j + 0.5,
+                          line=dict(color=theme.text, width=2.5))
+    _style(fig, theme, title, height or max(320, 110 + 34 * len(y)), hovermode="closest")
+    fig.update_xaxes(title_text=table.columns.name, showgrid=False, showline=False, ticks="",
+                     type="category")
+    fig.update_yaxes(title_text=table.index.name, showgrid=False, showline=False, ticks="",
+                     type="category")
+    return fig

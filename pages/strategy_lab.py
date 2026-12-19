@@ -17,7 +17,18 @@ from analysis.backtest import (
     run_backtest,
     trades_for_display,
 )
+from analysis.returns import periods_per_year
 from analysis.strategies import BUY_AND_HOLD, STRATEGIES, Strategy, build_signals
+from analysis.validation import (
+    MONTHS,
+    OPTIMISE_METRICS,
+    RunSettings,
+    monthly_returns,
+    parameter_changes,
+    sensitivity_grid,
+    split_sample,
+    walk_forward,
+)
 from dashboard.data import load_history
 from dashboard.ui import (
     badge,
@@ -43,10 +54,22 @@ from utils.config import (
     CHARGES_SOURCE_URL,
     INDICATOR_WARMUP_PERIOD,
     NSE_DELIVERY_CHARGES,
+    VALIDATION_DEFAULT_SPLIT,
+    VALIDATION_GRID_POINTS,
+    WALK_FORWARD_TEST_YEARS,
+    WALK_FORWARD_TRAIN_YEARS,
 )
-from visualization.charts import drawdown_comparison_chart, equity_chart, trades_chart
+from visualization.charts import (
+    drawdown_comparison_chart,
+    equity_chart,
+    monthly_returns_heatmap,
+    sensitivity_heatmap,
+    trades_chart,
+)
 
 NO_COSTS = "No costs (to see what costs do)"
+SPLIT_METRICS = ["total_return", "cagr", "volatility", "sharpe", "sortino", "max_drawdown",
+                 "calmar", "trades", "exposure"]
 
 period, interval, _ = settings()      # a forming bar is never traded on, so live bar is ignored
 theme = current_theme()
@@ -221,6 +244,215 @@ if len(result.trades):
 else:
     st.caption("No trades.")
 
+# --------------------------------------------------------------------------- #
+# Validation (Stage 6)
+# --------------------------------------------------------------------------- #
+section("Is this result real?",
+        "Checks that separate a rule with an edge from one that only fitted the past. "
+        "None of them can prove a rule will work in future.")
+run_settings = RunSettings(capital, costs, slippage_used, interval)
+# Everything that changes a validation result. A stored result is only shown
+# while all of these are unchanged.
+signature = (ticker, period, interval, strategy.key, tuple(sorted(params.items())),
+             capital, broker, slippage_used)
+tab_month, tab_split, tab_grid, tab_walk, tab_limits = st.tabs(
+    ["Monthly returns", "In-sample vs out-of-sample", "Parameter sensitivity",
+     "Walk-forward", "Limitations"])
+
+
+def stored(key: str, sig: tuple):
+    """A result saved by an earlier button click, if its inputs still match."""
+    saved = st.session_state.get(key)
+    return saved[1] if saved and saved[0] == sig else None
+
+
+def param_label(name: str) -> str:
+    return next(p.label for p in strategy.params if p.name == name)
+
+
+def is_percent(metric: str) -> bool:
+    return metric == "total_return"
+
+
+def fmt_metric(metric: str, value: float) -> str:
+    if value != value:                      # NaN
+        return "n/a"
+    return f"{value:+.1%}" if is_percent(metric) else f"{value:.2f}"
+
+
+with tab_month:
+    months = monthly_returns(result.equity["Equity"])
+    show_chart(monthly_returns_heatmap(months, theme, title=f"{strategy.name}: monthly returns"))
+    flat = months[MONTHS].stack()
+    if len(flat):
+        st.caption(f"{(flat > 0).sum()} of {len(flat)} months rose. Best month "
+                   f"{flat.max():+.1%}, worst {flat.min():+.1%}. Months in cash show about "
+                   "0%. If most of the profit comes from one or two months, the result "
+                   "rests on a few lucky trades.")
+    with st.expander("Buy & hold, month by month"):
+        show_chart(monthly_returns_heatmap(monthly_returns(hold.equity["Equity"]), theme,
+                                           title="Buy & hold: monthly returns"))
+
+with tab_split:
+    st.markdown("The same settings on the **earlier** part of the period (in-sample) and on "
+                "the **later** part (out-of-sample). If you tuned the sliders while looking "
+                "at the results above, the later part is the fairer test, *provided you "
+                "tuned on the earlier part only*.")
+    share = st.slider("In-sample share of the period", 50, 85,
+                      int(VALIDATION_DEFAULT_SPLIT * 100), 5, format="%d%%",
+                      key="lab_split")
+    try:
+        split = split_sample(strategy, params, long.data, run_settings, start, share / 100)
+    except ValueError as exc:
+        st.warning(str(exc))
+    else:
+        st.caption(f"In-sample {split.in_first:%d %b %Y} to {split.in_last:%d %b %Y}; "
+                   f"out-of-sample {split.out_first:%d %b %Y} to {split.out_last:%d %b %Y}. "
+                   "Each part starts with fresh capital.")
+        st.dataframe(comparison_table(split.columns(), SPLIT_METRICS), width="stretch")
+        c = st.columns(2)
+        c[0].metric("Edge over buy & hold, in-sample", f"{split.edge_in * 100:+.1f} pts",
+                    border=True)
+        c[1].metric("Edge over buy & hold, out-of-sample", f"{split.edge_out * 100:+.1f} pts",
+                    border=True)
+        if split.edge_in > 0 and split.edge_out <= 0:
+            badge("Edge disappeared out of sample", "down")
+            st.markdown("The rule beat buy & hold on the earlier data but not on the later "
+                        "data. That is the classic sign of a rule fitted to the past.")
+        elif split.edge_out > 0:
+            badge("Edge held out of sample", "up")
+            st.markdown("The rule also beat buy & hold on the later data. Encouraging, but "
+                        "one split of one stock is a small sample: try other stocks and the "
+                        "walk-forward check.")
+        else:
+            badge("No edge in either part", "neutral")
+            st.markdown("The rule trailed buy & hold on both parts of the period.")
+
+with tab_grid:
+    st.markdown("Every combination of two settings on the whole period. A rule you can "
+                "trust shows a **broad patch** of similar results; if only your exact "
+                "setting works and its neighbours lose, the result is luck. Your setting "
+                "has an outline.")
+    names = [p.name for p in strategy.params]
+    g = st.columns(3)
+    gx = g[0].selectbox("Across", names, 0, format_func=param_label, key="lab_grid_x")
+    gy = g[1].selectbox("Down", names, 1, format_func=param_label, key="lab_grid_y")
+    gm = g[2].selectbox("Score", list(OPTIMISE_METRICS), format_func=OPTIMISE_METRICS.get,
+                        key="lab_grid_metric")
+    grid_sig = (*signature, gx, gy, gm)
+    if gx == gy:
+        st.warning("Pick two different settings.")
+    else:
+        if st.button("Run sensitivity grid", key="lab_grid_run", icon=":material/grid_on:",
+                     help=f"Up to {(VALIDATION_GRID_POINTS + 1) ** 2} backtests; takes a "
+                          "few seconds."):
+            with st.spinner("Running backtests..."):
+                st.session_state["lab_grid"] = (grid_sig, sensitivity_grid(
+                    strategy, params, long.data, gx, gy, run_settings, start, gm))
+        grid = stored("lab_grid", grid_sig)
+        if grid is None:
+            st.caption("Press the button to run the grid with the current settings.")
+        else:
+            label_m = OPTIMISE_METRICS[gm]
+            show_chart(sensitivity_heatmap(grid.table, label_m, is_percent(gm), grid.current,
+                                           theme, title=f"{label_m} by setting"))
+            c = st.columns(3)
+            c[0].metric("Settings that made money" if is_percent(gm) else
+                        f"Settings with {label_m} above 0",
+                        f"{grid.share_positive:.0%}", border=True)
+            c[1].metric("Settings that beat buy & hold", f"{grid.share_beating_hold:.0%}",
+                        f"buy & hold {fmt_metric(gm, grid.hold_value)}", delta_color="off",
+                        delta_arrow="off", border=True)
+            top = grid.best()
+            if top:
+                c[2].metric("Best cell", fmt_metric(gm, top[2]),
+                            f"at {top[0]:g} across, {top[1]:g} down",
+                            delta_color="off", delta_arrow="off", border=True)
+            st.caption("Blank cells are combinations the rule does not allow. Picking the "
+                       "best cell here and calling it 'the' setting is exactly the "
+                       "overfitting the walk-forward tab guards against.")
+
+with tab_walk:
+    st.markdown("Pick the best settings on a **training** window, trade them on the "
+                "**next** window, then roll forward and repeat. Only the test windows "
+                "count, so the rule is always judged on data it was not tuned on. This is "
+                "how you would really use a rule.")
+    ppy = periods_per_year(interval)
+    w = st.columns(4)
+    train_years = w[0].slider("Training window (years)", 0.5, 3.0, WALK_FORWARD_TRAIN_YEARS,
+                              0.5, key="lab_wf_train")
+    test_months = w[1].slider("Test window (months)", 1, 12,
+                              int(WALK_FORWARD_TEST_YEARS * 12), 1, key="lab_wf_test")
+    names = [p.name for p in strategy.params]
+    wx, wy = names[0], names[1]
+    w[2].markdown(f"**Tuned:** {param_label(wx)} and {param_label(wy)}")
+    wm = w[3].selectbox("Choose by", list(OPTIMISE_METRICS), format_func=OPTIMISE_METRICS.get,
+                        key="lab_wf_metric")
+    train_bars = round(train_years * ppy)
+    test_bars = max(2, round(test_months / 12 * ppy))
+    wf_sig = (*signature, train_bars, test_bars, wm)
+    if st.button("Run walk-forward", key="lab_wf_run", icon=":material/fast_forward:"):
+        with st.spinner("Searching each training window..."):
+            try:
+                st.session_state["lab_wf"] = (wf_sig, walk_forward(
+                    strategy, params, long.data, wx, wy, run_settings, train_bars,
+                    test_bars, start, wm))
+            except ValueError as exc:
+                st.session_state["lab_wf"] = (wf_sig, str(exc))
+    wf = stored("lab_wf", wf_sig)
+    if wf is None:
+        st.caption("Press the button to run the walk-forward test with these windows.")
+    elif isinstance(wf, str):
+        st.warning(wf)
+    else:
+        wfm, wfh = backtest_metrics(wf.result), backtest_metrics(wf.hold)
+        c = st.columns(3)
+        c[0].metric("Walk-forward return", f"{wfm['total_return']:+.2%}",
+                    f"{(wfm['total_return'] - wfh['total_return']) * 100:+.1f} pts vs hold",
+                    border=True)
+        c[1].metric("Buy & hold, same span", f"{wfh['total_return']:+.2%}", border=True)
+        changes = parameter_changes(wf.windows, [param_label(wx), param_label(wy)])
+        c[2].metric("Settings changed", f"{changes} of {max(len(wf.windows) - 1, 0)} times",
+                    "often = unstable rule" if changes > len(wf.windows) / 2 else "fairly stable",
+                    delta_color="off", delta_arrow="off", border=True)
+        show_chart(equity_chart({"Walk-forward": wf.result.equity["Equity"],
+                                 "Buy & hold": wf.hold.equity["Equity"]}, capital, theme,
+                                interval))
+        table = wf.windows.copy()
+        for col in ("Train from", "Train to", "Test from", "Test to"):
+            table[col] = table[col].dt.strftime("%d %b %Y")
+        score_col = f"Train {OPTIMISE_METRICS[wm].lower()}"
+        st.dataframe(table, hide_index=True, width="stretch", column_config={
+            score_col: st.column_config.NumberColumn(
+                format="percent" if is_percent(wm) else "%.2f"),
+            "Test return": st.column_config.NumberColumn(format="percent"),
+            "Hold test return": st.column_config.NumberColumn(format="percent"),
+        })
+        st.caption("Each test window starts with what the last one ended with, after "
+                   "selling any open position, so the extra trading costs make this a "
+                   "slightly pessimistic test. Other settings stay at your slider values.")
+        for note in wf.notes:
+            st.caption(note)
+
+with tab_limits:
+    st.markdown(
+        "What these checks **cannot** tell you:\n"
+        "- **The future.** Every number here is history. Markets change, and a rule that "
+        "worked for five years can stop working.\n"
+        "- **Many tries are a trap.** Each extra setting, stock or strategy you test "
+        "raises the chance that one looks good by luck. A good result after 50 tries "
+        "means much less than the same result on the first try.\n"
+        "- **Survivorship bias.** The stock list only has companies listed today. Firms "
+        "that failed or were delisted are missing, which makes past results look better.\n"
+        "- **One stock is one sample.** Test the same settings on several stocks and "
+        "sectors before believing in them.\n"
+        "- **Missing costs.** Taxes on gains are not included, nor dividends, circuit "
+        "limits, gaps that skip past your price, or the price impact of large orders.\n"
+        "- **Short history.** Two to five years may cover only one kind of market. "
+        "Calmar and Sortino on a year or less are dominated by a few days.\n"
+        "- **No orders are placed.** This lab is for learning how rules behave, not a "
+        "trading system or investment advice.")
+
 with st.expander("Charges used", icon=":material/receipt_long:"):
     st.markdown(
         f"Statutory charges (equity delivery), last checked {CHARGES_LAST_VERIFIED} "
@@ -253,5 +485,6 @@ with st.expander("How this test works", icon=":material/school:"):
         "- A trade still open at the end is valued at the last close; *Final value after "
         "exit costs* also takes off what selling it would cost.\n"
         "- **Overfitting:** if you try many parameter values and keep the best one, "
-        "you have found what fitted the past, not what will work next. Read "
-        "docs/STRATEGY_LAB_GUIDE.md for more.")
+        "you have found what fitted the past, not what will work next. The checks under "
+        "'Is this result real?' help you spot it. Read docs/STRATEGY_LAB_GUIDE.md and "
+        "docs/STAGE_6_GUIDE.md for more.")

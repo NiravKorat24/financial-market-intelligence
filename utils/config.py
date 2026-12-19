@@ -176,6 +176,21 @@ NSE_TRANSACTION_FEE_HISTORY: tuple[tuple[str, float, str], ...] = (
 # move the price in real life. The backtest still fills it, but warns.
 BACKTEST_MAX_VOLUME_SHARE: float = 0.05
 
+# --------------------------------------------------------------------------- #
+# Strategy validation (Stage 6)
+# --------------------------------------------------------------------------- #
+# Share of the test period used as "in-sample"; the rest is out-of-sample.
+# 70/30 is a common convention, not a rule.
+VALIDATION_DEFAULT_SPLIT: float = 0.7
+# Values tried per parameter in the sensitivity grid and walk-forward search.
+# 8 x 8 = 64 backtests, a few seconds on 5 years of daily bars.
+VALIDATION_GRID_POINTS: int = 8
+# Fewest bars each in-sample / out-of-sample part may have.
+VALIDATION_MIN_BARS: int = 40
+# Default walk-forward windows, in years of bars (converted with PERIODS_PER_YEAR).
+WALK_FORWARD_TRAIN_YEARS: float = 2.0
+WALK_FORWARD_TEST_YEARS: float = 0.5
+
 # Brokerage presets for the strategy lab: (rate of trade value, cap per order in Rs).
 # Discount brokers charge nothing for delivery; full-service brokers often
 # charge a percentage with no cap.
