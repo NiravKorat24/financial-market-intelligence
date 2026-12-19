@@ -96,6 +96,7 @@ def snapshot():
             snapshot_row(quote("HIGH.NS", 3.0, price=150.0), None),
             snapshot_row(quote("LOW.NS", -4.0, price=50.0), None),
             snapshot_row(quote("STALE.NS", 9.0, when=EARLIER), None),
+            snapshot_row(quote("BONUS.NS", -49.6), None),
             snapshot_row(quote("NIFTYBEES.NS", 5.0, longName="Nifty ETF BeES"), None)]
     return build_snapshot(rows)
 
@@ -103,11 +104,11 @@ def snapshot():
 def test_market_breadth_counts_one_day_companies_only():
     b = market_breadth(snapshot())
     assert b.date == pd.Timestamp("2026-12-18")
-    assert (b.advancing, b.declining, b.unchanged) == (3, 2, 1)
+    assert (b.advancing, b.declining, b.unchanged) == (3, 3, 1)
     assert (b.new_highs, b.new_lows) == (1, 1)
     assert b.left_out == 1                                  # STALE; the ETF isn't a company
-    assert b.advance_decline_ratio == pytest.approx(1.5)
-    assert b.advancing_share == pytest.approx(0.5)
+    assert b.advance_decline_ratio == pytest.approx(1.0)
+    assert b.advancing_share == pytest.approx(3 / 7)
 
 
 def test_trend_breadth():
@@ -129,6 +130,7 @@ def test_top_movers_and_sector_moves():
     assert list(movers["losers"].index) == ["LOW.NS", "DOWN.NS"]
     assert "STALE.NS" not in movers["gainers"].index           # yesterday's move
     assert "NIFTYBEES.NS" not in movers["gainers"].index       # not a company
+    assert list(movers["suspect"].index) == ["BONUS.NS"]        # -49.6%: a corporate action
     sectors = sector_moves(snapshot(), size=None)
     energy = sectors.loc["Energy"]
     assert energy["stocks"] == 2 and energy["rising"] == 1.0

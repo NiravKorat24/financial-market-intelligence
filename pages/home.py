@@ -106,7 +106,7 @@ else:
     window = st.segmented_control("Window", list(WINDOW_LABELS), default="1D",
                                   format_func=lambda k: WINDOW_LABELS[k],
                                   key="overview_window") or "1D"
-    chart_col, table_col = st.columns([3, 2], gap="large")
+    chart_col, table_col = st.columns([1, 1], gap="large")
     with chart_col:
         values = ranked(sectors, window)
         if values.empty:
@@ -116,11 +116,12 @@ else:
                                          f"Sector indices, {WINDOW_LABELS[window].lower()}"))
     with table_col:
         shown = sectors.set_index("name")[list(WINDOW_LABELS)] * 100
+        shown.index.name = "Index"
         st.dataframe(shown.sort_values(window, ascending=False), width="stretch",
                      height=min(560, 36 * len(shown) + 40),
-                     column_config={k: st.column_config.NumberColumn(k, format="%+.1f%%",
-                                                                     help=WINDOW_LABELS[k])
-                                    for k in WINDOW_LABELS})
+                     column_config={k: st.column_config.NumberColumn(
+                         k, format="%+.1f%%", help=WINDOW_LABELS[k], width="small")
+                         for k in WINDOW_LABELS})
         stale = sectors[sectors["stale"]]
         if not stale.empty:
             st.caption("Left out of the chart, last close is older than the others: "
@@ -167,17 +168,20 @@ if snapshot is not None:
         except MarketDataError:
             pass
         if trend is not None and pd.notna(trend["above_200"]):
-            b4.metric(f"Top {TREND_BREADTH_UNIVERSE} above 200-day avg",
+            b4.metric("Above 200-day average",
                       f"{trend['above_200']:.0%}", border=True,
                       help=f"Share of the {trend['counted_200']} largest companies with a "
                            f"long enough history whose last close is above its 200-day "
                            f"average. Above 50-day average: {trend['above_50']:.0%}.")
         else:
-            b4.metric(f"Top {TREND_BREADTH_UNIVERSE} above 200-day avg", "—", border=True)
-        note = (f"{breadth.total:,} companies (main board and SME; no ETFs or REITs). "
+            b4.metric("Above 200-day average", "—", border=True,
+                      help=f"Needs a year of prices for the top {TREND_BREADTH_UNIVERSE}.")
+        note = (f"Rising {breadth.advancing:,} · unchanged {breadth.unchanged:,} · falling "
+                f"{breadth.declining:,}. ")
+        note += (f"{breadth.total:,} companies (main board and SME; no ETFs or REITs). "
                 if not synthetic else "Synthetic sample quotes. ")
         if breadth.left_out:
-            note += (f"{breadth.left_out:,} more were left out because their last quote is "
+            note += (f" {breadth.left_out:,} more were left out because their last quote is "
                      "from an earlier day.")
         st.caption(note)
 
@@ -198,14 +202,18 @@ if snapshot is not None:
                 "Company": frame["name"],
                 "Price": frame["price"],
                 "Change": frame["change_1d"] * 100,
-                "Traded (₹ cr)": frame["traded_value"] / 1e7,
+                "Traded (₹ cr)": (frame["traded_value"] / 1e7).round(0),
             }, index=frame.index)
-            cfg = {"Price": st.column_config.NumberColumn(format="%.2f"),
-                   "Change": st.column_config.NumberColumn(format="%+.2f%%"),
-                   "Traded (₹ cr)": st.column_config.NumberColumn(format="localized")}
+            view["Company"] = view["Company"].str.replace(
+                r"\s+(Limited|Ltd\.?)$", "", regex=True)
+            cfg = {"Company": st.column_config.TextColumn(width=150),
+                   "Price": st.column_config.NumberColumn(format="%.2f", width="small"),
+                   "Change": st.column_config.NumberColumn(format="%+.2f%%", width="small"),
+                   "Traded (₹ cr)": st.column_config.NumberColumn(format="localized",
+                                                                  width="small")}
             picked = st.dataframe(
-                view[["Company", "Change", "Traded (₹ cr)"] if key == "active"
-                     else ["Company", "Price", "Change"]],
+                view[["Company", "Traded (₹ cr)", "Change"] if key == "active"
+                     else ["Company", "Change"]],
                 width="stretch", hide_index=True, column_config=cfg, on_select="rerun",
                 selection_mode="single-row", key=f"movers_{key}")
             rows = picked.selection.rows if picked else []
@@ -215,6 +223,14 @@ if snapshot is not None:
                              key=f"open_{key}", width="stretch"):
                     st.session_state["ticker"] = symbol
                     st.switch_page("pages/stock_analysis.py")
+
+    odd = movers["suspect"]
+    if not odd.empty:
+        st.caption("Left out of the lists: "
+                   + ", ".join(f"{r['name']} ({r['change_1d']:+.1%})" for _, r in odd.iterrows())
+                   + ". A one-day move beyond 20% (NSE's widest price band) is usually a "
+                     "split, bonus or demerger that Yahoo's day change doesn't adjust for. "
+                     "Check the company's announcements before reading it as a real move.")
 
     yahoo_sectors = sector_moves(snapshot.table, MOVERS_UNIVERSE)
     if not yahoo_sectors.empty:

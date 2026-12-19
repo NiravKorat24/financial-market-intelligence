@@ -193,12 +193,17 @@ def _todays_companies(snapshot: pd.DataFrame, size: int | None) -> pd.DataFrame:
     return companies
 
 
-def top_movers(snapshot: pd.DataFrame, size: int = 500, count: int = 10
-               ) -> dict[str, pd.DataFrame]:
+def top_movers(snapshot: pd.DataFrame, size: int = 500, count: int = 10,
+               max_move: float = 0.20) -> dict[str, pd.DataFrame]:
     """
     Biggest gainers and losers, and the most traded, among the `size` largest
     companies. Limiting to large companies keeps out illiquid stocks whose
     one-trade "jumps" say little about the market.
+
+    A day change beyond `max_move` (20%, NSE's widest daily price band) is
+    almost always a split, bonus or demerger that Yahoo's day change does not
+    adjust for (e.g. -50% on a 1:1 bonus). Those go into "suspect" instead
+    of topping the gainers or losers.
 
     Traded value = price x volume (rupees), Yahoo's day volume.
     """
@@ -206,20 +211,26 @@ def top_movers(snapshot: pd.DataFrame, size: int = 500, count: int = 10
     pool = pool.assign(traded_value=pool["price"] * pool["volume"])
     cols = ["name", "sector", "price", "change_1d", "traded_value", "market_cap"]
     moved = pool.dropna(subset=["change_1d"])
+    suspect = moved["change_1d"].abs() > max_move
+    moved, odd = moved[~suspect], moved[suspect]
     return {
+        "suspect": odd[cols],
         "gainers": moved[moved["change_1d"] > 0].nlargest(count, "change_1d")[cols],
         "losers": moved[moved["change_1d"] < 0].nsmallest(count, "change_1d")[cols],
         "active": pool.dropna(subset=["traded_value"]).nlargest(count, "traded_value")[cols],
     }
 
 
-def sector_moves(snapshot: pd.DataFrame, size: int | None = 500) -> pd.DataFrame:
+def sector_moves(snapshot: pd.DataFrame, size: int | None = 500,
+                 max_move: float = 0.20) -> pd.DataFrame:
     """
     Today's move per Yahoo sector among the `size` largest companies:
     stocks counted, share rising, median change and market-cap-weighted change.
     Companies without a sector are left out (Yahoo gives none for them).
     """
     pool = _todays_companies(snapshot, size).dropna(subset=["sector", "change_1d"])
+    # Leave out likely corporate actions (see top_movers), which would skew the averages.
+    pool = pool[pool["change_1d"].abs() <= max_move]
     if pool.empty:
         return pd.DataFrame(columns=["stocks", "rising", "median_change", "weighted_change"])
 
